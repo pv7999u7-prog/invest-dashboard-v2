@@ -8,7 +8,7 @@
 const KEY = '請改成你自己的密碼';
 
 // 程式碼版本（App 設定頁會顯示，用來確認部署的是不是最新版；這行不用改）
-const SCRIPT_VERSION = 36;
+const SCRIPT_VERSION = 37;
 
 // 要讀的工作表與範圍（試算表版面有大改時，才需要調整這裡）
 const RANGES = {
@@ -2158,7 +2158,9 @@ function wpRequest(sub, payload, vapid, prim, subject) {
 // 0050 長期投資：Apps Script 這一端（抓行情、讀 0050 實際投入、存每日建議、送推播通知）
 // 每個台股開盤日 8:25～8:35（每 10 分鐘的 liveJob 順便檢查）自動跑一次；App 也可以要求「重新分析」。
 // Claude 的雲端排程每天 8:00 會把新聞解讀寫進「0050 建議」分頁同一天那一列的 E 欄，這裡推播時一起帶上。
-const ETF_CFG_SHEET = '0050 設定', ETF_LOG_SHEET = '0050 建議';
+const ETF_CFG_SHEET = '0050 設定', ETF_LOG_SHEET = '0050 建議', PRE_SHEET = '每日分析';
+// 每日盤前分析：Mac mini 每個平日早上 7 點跑（stock-analyst/run_daily.py），寫進「每日分析」分頁 A 日期、B 推播摘要、C 燈號總覽、D 報告 Markdown、E 產生時間；
+// 推播和 0050 合成同一則。報告 8:45 前還沒好就不等，只推 0050。
 const ETF_PUSH_SUBJECT = 'https://pv7999u7-prog.github.io/invest-dashboard-v2/';
 const ETF_LEVEL = { core: '核心投入', buy: '加碼', wait: '等待間隔', full: '預算用完', yearend: '年底投入', pause: '暫停加碼', hold: '照常', closed: '休市' };
 
@@ -2281,6 +2283,16 @@ function etfRows(n) {
   });
 }
 
+/* ---------- 每日盤前分析 ---------- */
+function preRows(n) {
+  const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PRE_SHEET);
+  if (!s || s.getLastRow() < 2) return [];
+  const from = Math.max(2, s.getLastRow() - n + 1);
+  return s.getRange(from, 1, s.getLastRow() - from + 1, 5).getDisplayValues().filter(r => r[0] && r[3])
+    .map(r => ({ date: r[0].trim().replace(/^(\d{4})\D(\d{1,2})\D(\d{1,2}).*$/, (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`), push: r[1], lights: r[2], report: r[3], at: r[4] }));
+}
+const preToday = () => preRows(3).find(r => r.date === etfToday()) || null;
+
 /* ---------- 推播 ---------- */
 function etfVapid() {
   const props = PropertiesService.getScriptProperties();
@@ -2301,8 +2313,10 @@ function etfPushAll(msg) {
   PropertiesService.getScriptProperties().setProperty('etf-push', Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy/MM/dd HH:mm') + ' ' + codes.join(','));
   return `已送出 ${subs.length} 台裝置（${codes.join('、')}）`;
 }
-function etfMessage(adv, news) {
+function etfMessage(adv, news, daily) {
+  if (!adv) return { title: `📊 今日盤前 ${daily.lights}`, body: daily.push + '\n（台股今天休市）', url: './#etfpop', tag: 'etf-' + daily.date };
   const head = adv.level === 'buy' || adv.level === 'core' || adv.level === 'yearend' ? '🟢' : adv.level === 'pause' ? '🟠' : '⚪';
+  if (daily) return { title: `📊 今日盤前 ${daily.lights}`, body: `${daily.push}\n${head} 0050：${ETF_LEVEL[adv.level] || ''}・${adv.title}`, url: './#etfpop', tag: 'etf-' + adv.date };
   const first = (String(news || '').match(/^[^。！？]*[。！？]?/) || [''])[0].trim();
   return { title: `${head} 0050 今日建議：${ETF_LEVEL[adv.level] || ''}`, body: adv.title + (first ? '\n' + first : ''), url: './#etfpop', tag: 'etf-' + adv.date };
 }
@@ -2313,11 +2327,13 @@ function etfJob(force) {
   const hm = Utilities.formatDate(new Date(), 'Asia/Taipei', 'HH:mm');
   if (!force && (hm < '08:25' || hm > '10:30' || props.getProperty('etf-done') === today)) return;
   try {
+    const daily = preToday();
+    if (!force && !daily && hm < '08:45') return;   // 等盤前報告，最多等到 8:45
     const adv = etfCompute();
     props.setProperty('etf-done', today);
-    if (!adv.trading) return;
+    if (!adv.trading) { if (daily) etfPushAll(etfMessage(null, '', daily)); return; }
     const row = etfSave(adv), news = etfLogSheet().getRange(row, 5).getDisplayValue();
-    etfPushAll(etfMessage(adv, news));
+    etfPushAll(etfMessage(adv, news, daily));
     props.deleteProperty('etf-error');
   } catch (err) {
     props.setProperty('etf-error', etfToday() + ' ' + String(err.message || err));
@@ -2327,7 +2343,7 @@ function etfJob(force) {
 /* ---------- App 的請求 ---------- */
 function etfState() {
   const props = PropertiesService.getScriptProperties();
-  return { cfg: etfCfg(), rows: etfRows(60), vapid: etfVapid().publicKey, subs: etfSubs().map(s => ({ device: s.device || '', at: s.at || '', id: s.endpoint.slice(-12) })),
+  return { cfg: etfCfg(), rows: etfRows(60), daily: preRows(10), vapid: etfVapid().publicKey, subs: etfSubs().map(s => ({ device: s.device || '', at: s.at || '', id: s.endpoint.slice(-12) })),
     done: props.getProperty('etf-done') || '', error: props.getProperty('etf-error') || '', push: props.getProperty('etf-push') || '' };
 }
 const ETF_ACTIONS = {
@@ -2353,7 +2369,7 @@ const ETF_ACTIONS = {
   },
   unsub(p) { etfSetSubs(etfSubs().filter(s => s.endpoint !== p.endpoint)); return '已關閉這台裝置的通知'; },
   run() { const adv = etfCompute(); if (adv.trading) etfSave(adv); return adv.trading ? '已重新分析' : '今天休市，沒有新的建議'; },
-  test() { return etfPushAll({ title: '0050 通知測試', body: '收到這則就代表每天 8:30 的通知會送到這台裝置。', url: './#etfpop', tag: 'etf-test' }); }
+  test() { return etfPushAll({ title: '通知測試', body: '收到這則就代表每天早上的盤前分析＋0050 通知會送到這台裝置。', url: './#etfpop', tag: 'etf-test' }); }
 };
 function etfRequest(body) {
   try {

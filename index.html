@@ -164,6 +164,20 @@ ol.ben.num { padding-left: 22px; }
 .rage .rh b { font-size: 30px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
 .rage .rh span { font-size: 16px; font-weight: 650; }
 .rage .rh small { font-size: 12.5px; color: var(--text-secondary); }
+/* 每日盤前分析 */
+.daily .daily-lights { font-size: 17px; font-weight: 650; margin: 8px 0 4px; letter-spacing: .5px; }
+.daily .md-h { margin: 16px 0 6px; font-size: 15.5px; }
+.daily h3.md-h { font-size: 16.5px; }
+.daily .md-l { margin-top: 4px; }
+.daily .md-t td:first-child { width: auto; white-space: nowrap; }
+.daily .md-hr { border: 0; border-top: 1px solid var(--sep); margin: 14px 0; }
+.daily .md-s { margin: 6px 0 0; }
+.daily a { color: var(--accent, #6aa8ff); }
+.daily-full { margin-top: 12px; border-top: 1px solid var(--sep); padding-top: 10px; }
+.daily-days { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+.daily-days .chip { flex: none; border: 1px solid var(--sep); background: transparent; color: var(--text-secondary); border-radius: 14px; padding: 4px 10px; font-size: 13px; }
+.daily-days .chip.on { color: var(--text-primary); border-color: var(--text-secondary); font-weight: 650; }
+.overlay .daily { margin-bottom: 12px; }
 /* 0050 長期投資 */
 .pill.warn { background: rgba(245,192,74,0.12); color: #f5c04a; border-color: rgba(245,192,74,0.35); }
 .pill.mute { background: rgba(255,255,255,0.06); color: var(--text-secondary); border-color: rgba(255,255,255,0.12); }
@@ -382,6 +396,7 @@ main.pulling { transition: none; }
 <script src="lock.js"></script>
 <script src="edit.js"></script>
 <script src="policy.js"></script>
+<script src="daily.js"></script>
 <script src="etf-page.js"></script>
 <script src="app.js"></script>
 </body>

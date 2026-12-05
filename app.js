@@ -4,8 +4,8 @@
 
 const LS = { cfg: 'inv2-cfg-v1', cache: 'inv2-cache-v1', hide: 'inv2-hide-v1' };   // 舊版 App 在同一個網域，key 要不同
 const AUTO_REFRESH_MIN = 5;   // App 從背景回到前景時，超過幾分鐘沒更新就重抓
-const APP_VERSION = '3.10.0';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
-const LATEST_SCRIPT = 36;   // 最新 Code.gs 的 SCRIPT_VERSION
+const APP_VERSION = '3.11.0';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
+const LATEST_SCRIPT = 37;   // 最新 Code.gs 的 SCRIPT_VERSION
 // 目前部署的 Code.gs 是第幾版：舊版沒有版本號，用回傳的內容推斷
 const scriptVersion = () => { const r = state.raw; if (!r) return null; if (r._scriptVersion) return r._scriptVersion; return r.bb ? 3 : r._sheetUrl ? 2 : 1; };
 
@@ -1370,7 +1370,7 @@ function bindRetire() {
 
 const MORE = [
   { id: 'dca', title: '定期定額', sub: '小孩帳戶與我的帳戶', icon: '↻', color: '--s3' },
-  { id: 'etf', title: '0050 長期投資', sub: '每日買點建議與資金', icon: '◆', color: '--s5' },
+  { id: 'etf', title: '盤前分析＋0050', sub: '每日盤前報告、0050 買點建議', icon: '◆', color: '--s5' },
   { id: 'plan', title: '長期計畫', sub: '目標與實際', icon: '◎', color: '--s1' },
   { id: 'expense', title: '固定支出', sub: '每月與年度支出', icon: '▤', color: '--s2' },
   { id: 'retire', title: '退休金', sub: '勞保＋勞退試算', icon: '☂', color: '--s4' },

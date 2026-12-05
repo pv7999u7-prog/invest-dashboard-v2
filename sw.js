@@ -1,8 +1,8 @@
 // 離線快取：只快取 App 本身的檔案；試算表資料（script.google.com）一律不經過快取
 // 改了程式後，把 VERSION 改一下，下次連網開啟時就會換成新版
 const PREFIX = 'inv2-';
-const VERSION = PREFIX + 'v65';
-const FILES = ['./', 'index.html', 'lock.js', 'app.js', 'edit.js', 'policy.js', 'etf-page.js', 'manifest.webmanifest', 'icon-v9-180.png', 'icon-v9-192.png', 'icon-v9-512.png'];
+const VERSION = PREFIX + 'v66';
+const FILES = ['./', 'index.html', 'lock.js', 'app.js', 'edit.js', 'policy.js', 'daily.js', 'etf-page.js', 'manifest.webmanifest', 'icon-v9-180.png', 'icon-v9-192.png', 'icon-v9-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
@@ -35,7 +35,7 @@ self.addEventListener('push', e => {
   let m = {};
   try { m = e.data ? e.data.json() : {}; } catch (err) { m = { body: e.data ? e.data.text() : '' }; }
   e.waitUntil(self.registration.showNotification(m.title || '0050 今日建議', {
-    body: m.body || '打開看今天的建議', tag: m.tag || 'etf', data: { url: m.url || './#etfpop' },
+    body: m.body || '打開看今天的盤前分析與 0050 建議', tag: m.tag || 'etf', data: { url: m.url || './#etfpop' },
     icon: 'icon-v9-192.png', badge: 'icon-v9-192.png'
   }));
 });

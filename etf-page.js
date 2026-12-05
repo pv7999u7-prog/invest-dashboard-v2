@@ -54,18 +54,18 @@ function etfSignals(a) {
 }
 
 function pageEtf() {
-  let h = head('0050 長期投資');
+  let h = head('盤前分析＋0050');
   if (scriptVersion() < ETF_SCRIPT) return h + `<div class="card"><p class="cap" style="margin:0">這一頁需要 Apps Script 第 ${ETF_SCRIPT} 版，請先更新 Apps Script。</p></div>`;
   const E = state.raw && state.raw._etf;
   if ((!E || Date.now() - etfS.at > ETF_STALE_MS) && !etfS.busy && !(etfS.error && Date.now() - etfS.at < 15000)) setTimeout(() => etfLoad(), 0);
   const err = etfS.error ? `<p class="msg err" style="margin:0 4px 10px">${esc(etfS.error)}</p>` : '';
   if (!E) return h + err + `<div class="empty">${etfS.error ? '讀不到資料' : '正在讀取…'}</div>`;
   const r = etfRow(E, etfS.view), latest = etfRow(E);
-  if (!r) h += err + `<div class="card"><h3>還沒有建議</h3><p class="cap" style="margin:0">每個台股開盤日早上 8:25～8:35 會自動分析一次。也可以按下面的「現在分析一次」。</p></div>`;
+  if (!r) h += err + dailyCard(false) + `<div class="card"><h3>還沒有建議</h3><p class="cap" style="margin:0">每個台股開盤日早上 8:25～8:35 會自動分析一次。也可以按下面的「現在分析一次」。</p></div>`;
   else {
     const a = r.adv, b = a.budget, ind = a.ind, old = latest && r.date !== latest.date;
     h += err + (old ? `<button class="act" data-etf-view="" style="margin:0 0 12px">‹ 回到最新（${esc(latest.date)}）</button>` : '');
-    h += etfSummary(r) + etfSignals(a);
+    h += dailyCard(false) + etfSummary(r) + etfSignals(a);
     // 預算與實際投入
     h += `<div class="card"><h3>${b.year} 年單筆資金<em class="etf-sub">從試算表台股交易表的 0050 買進自動計算</em></h3>
       <div class="kv pol link" data-etf-cfg="預算 ${b.year}"><span>今年單筆預算</span><span class="edv">${etfWan(b.budget)} <i>✎</i></span></div>
@@ -97,7 +97,7 @@ function pageEtf() {
     <div class="t2 wrap">${esc(x.title)}</div></div>${x.amount ? `<div class="r"><div class="t1" style="font-size:15px">${etfWan(x.amount)}</div></div>` : ''}<span class="chev">›</span></div>`).join('')}</div>`;
   // 通知與重新分析
   const subs = E.subs || [];
-  h += `<div class="card"><h3>每日通知</h3><p class="cap">每個台股開盤日 8:25～8:35 推播今天的建議，點通知會跳出這份建議。iPhone 要從主畫面的 App 開啟才能收通知（iOS 16.4 以上）。</p>
+  h += `<div class="card"><h3>每日通知</h3><p class="cap">每個平日早上約 8:25～8:45 推播一則：今日盤前分析＋0050 建議，點通知會跳出摘要。iPhone 要從主畫面的 App 開啟才能收通知（iOS 16.4 以上）。</p>
     <div class="kv pol"><span>這台裝置</span><span id="etfSubState">${etfS.subChecked ? (etfS.sub ? '已開啟' : '未開啟') : '檢查中…'}</span></div>
     <div class="kv pol"><span>已開啟的裝置</span><span>${subs.length ? subs.map(s => esc(s.device || '裝置') + (s.at ? `（${esc(s.at.slice(0, 10))}）` : '')).join('<br>') : '沒有'}</span></div>
     ${E.push ? `<div class="kv pol"><span>上次推播</span><span>${esc(E.push)}</span></div>` : ''}
@@ -116,8 +116,8 @@ function etfPopup() {
   const today = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
   const body = r ? etfSummary(r, true) + (r.date !== today ? `<p class="hint" style="margin:0 0 10px">${etfS.busy ? '正在讀取今天的建議…' : `今天的建議還沒產生，這是 ${esc(r.date)} 的。`}</p>` : '')
     : `<div class="empty">${etfS.busy ? '正在讀取今天的建議…' : esc(etfS.error || '還沒有建議')}</div>`;
-  o.innerHTML = `<div class="sheet"><div class="sh-head"><h2>0050 今日建議</h2><button type="button" class="x" aria-label="關閉">✕</button></div>${body}
-    <button class="btn" type="button" id="etfPopMore">查看完整分析</button></div>`;
+  o.innerHTML = `<div class="sheet"><div class="sh-head"><h2>今日盤前＋0050</h2><button type="button" class="x" aria-label="關閉">✕</button></div>${dailyCard(true)}${body}
+    <button class="btn" type="button" id="etfPopMore">看完整報告與 0050 分析</button></div>`;
   document.body.appendChild(o); document.body.classList.add('noscroll');
   const close = () => { o.remove(); document.body.classList.remove('noscroll'); };
   o.addEventListener('click', e => { if (e.target === o) close(); });
@@ -197,6 +197,7 @@ function formEtfCfg(key) {
 /* ---------- 綁定 ---------- */
 function bindEtf() {
   if (route() === 'more/etf' && !etfS.subChecked) etfCheckSub();
+  bindDaily();
   document.querySelectorAll('[data-etf-view]').forEach(el => el.addEventListener('click', () => { etfS.view = el.dataset.etfView || null; render(); window.scrollTo(0, 0); }));
   document.querySelectorAll('[data-etf-cfg]').forEach(el => el.addEventListener('click', () => {
     if (hidden) { toast('先按右上角的眼睛顯示數字，再編輯'); return; }
