@@ -164,17 +164,64 @@ ol.ben.num { padding-left: 22px; }
 .rage .rh b { font-size: 30px; font-weight: 750; line-height: 1; font-variant-numeric: tabular-nums; }
 .rage .rh span { font-size: 16px; font-weight: 650; }
 .rage .rh small { font-size: 12.5px; color: var(--text-secondary); }
-/* 每日盤前分析 */
-.daily .daily-lights { font-size: 17px; font-weight: 650; margin: 8px 0 4px; letter-spacing: .5px; }
-.daily .md-h { margin: 16px 0 6px; font-size: 15.5px; }
-.daily h3.md-h { font-size: 16.5px; }
-.daily .md-l { margin-top: 4px; }
-.daily .md-t td:first-child { width: auto; white-space: nowrap; }
-.daily .md-hr { border: 0; border-top: 1px solid var(--sep); margin: 14px 0; }
-.daily .md-s { margin: 6px 0 0; }
-.daily a { color: var(--accent, #6aa8ff); }
-.daily-full { margin-top: 12px; border-top: 1px solid var(--sep); padding-top: 10px; }
-.daily-days { display: flex; gap: 6px; overflow-x: auto; margin-top: 12px; padding-bottom: 2px; }
+/* 每日盤前儀表板 */
+.daily { padding-bottom: 8px; }
+.dhero .dhead { font-size: 20px; font-weight: 750; line-height: 1.35; margin: 10px 0 12px; }
+.dmk { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.dm { border-radius: 12px; padding: 10px 8px; background: rgba(255,255,255,.04); box-shadow: 0 0 0 1px var(--sep) inset; min-width: 0; }
+.dm.up { box-shadow: 0 0 0 1px rgba(95,211,154,.35) inset; } .dm.down { box-shadow: 0 0 0 1px rgba(255,122,122,.35) inset; }
+.dml { font-size: 13px; color: var(--text-secondary); }
+.dmc { font-size: 21px; font-weight: 750; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.dm.up .dmc { color: var(--good-text); } .dm.down .dmc { color: var(--bad-text); }
+.dms { font-size: 12.5px; line-height: 1.35; color: var(--text-primary); }
+.dtop { margin: 12px 0 0; padding-left: 20px; font-size: 15px; line-height: 1.5; }
+.dtop li + li { margin-top: 4px; }
+.dchg { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: 13px; color: var(--text-secondary); }
+.dsec { border-top: 1px solid var(--sep); margin-top: 12px; padding-top: 10px; }
+.dsec > summary .dst { display: flex; flex-direction: column; min-width: 0; }
+.dsec > summary .dst b { font-size: 16px; }
+.dsec > summary .dst span { font-size: 12.5px; color: var(--text-secondary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dsb { padding-top: 8px; }
+.dbars { display: flex; flex-direction: column; gap: 6px; }
+.dbar { display: grid; grid-template-columns: 7.5em 1fr 4.6em; align-items: center; gap: 8px; font-size: 13.5px; }
+.dbar .dn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dbar .dv { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.dtrack { position: relative; height: 14px; }
+.dtrack .dover { position: absolute; top: -3px; font-size: 13px; color: var(--text-primary); }
+.dtrack .dzero { position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--text-muted); opacity: .5; }
+.dfill { position: absolute; top: 2px; height: 10px; border-radius: 0 4px 4px 0; }
+.dfill[style*="right"] { border-radius: 4px 0 0 4px; }
+.dfill.up { background: rgba(95,211,154,.8); } .dfill.down { background: rgba(255,122,122,.8); } .dfill.mute { background: var(--text-muted); }
+.dv.mute { color: var(--text-secondary); }
+.dmacro { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 12.5px; color: var(--text-secondary); }
+.dmacro b { color: var(--text-primary); font-weight: 600; } .dmacro em { font-style: normal; }
+.dgl { font-size: 12.5px; color: var(--text-secondary); margin: 10px 0 6px; }
+.dgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2px; }
+.dtile { border: 0; border-radius: 6px; padding: 7px 4px; color: var(--text-primary); display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 0; font: inherit; }
+.dtile .dtn { font-size: 12.5px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dtile .dtc { font-size: 14px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.dtile .dtl { font-size: 10px; min-height: 12px; }
+.dtile.noted { box-shadow: 0 0 0 1px rgba(245,192,74,.6) inset; }
+.dtile.on { box-shadow: 0 0 0 2px var(--text-primary) inset; }
+.dhd { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.04); }
+.dnote { margin: 6px 0 8px; font-size: 14.5px; line-height: 1.5; color: #f5c04a; }
+.dheat { display: flex; flex-direction: column; gap: 4px; }
+.dhr { display: grid; grid-template-columns: 8.2em 1fr 3.6em; align-items: center; gap: 8px; border: 0; background: none; color: var(--text-primary); font: inherit; font-size: 13.5px; padding: 4px 0; text-align: left; }
+.dhr .dhn { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dhr .dht { height: 10px; border-radius: 4px; background: rgba(255,255,255,.05); overflow: hidden; }
+.dhr .dht i { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--s7); }
+.dhr .dhv { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.dhr .dhv em { font-style: normal; font-size: 11px; margin-left: 3px; }
+.dhr.on .dhn { font-weight: 700; }
+.dcols { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dcols .kv { font-size: 13px; }
+.ditem { padding: 8px 0; border-bottom: 1px solid var(--sep); }
+.ditem:last-child { border-bottom: 0; }
+.ditem b { font-size: 15px; } .ditem p { margin: 3px 0 2px; font-size: 14px; line-height: 1.5; color: var(--text-secondary); } .ditem small { font-size: 11.5px; color: var(--text-muted); }
+.dfb { position: relative; height: 10px; border-radius: 5px; background: linear-gradient(90deg, rgba(255,122,122,.85), rgba(160,160,160,.5) 50%, rgba(95,211,154,.85)); margin-top: 6px; }
+.dfb i { position: absolute; top: -4px; width: 4px; height: 18px; margin-left: -2px; border-radius: 2px; background: var(--text-primary); box-shadow: 0 0 0 2px var(--bg, #111); }
+.dfl { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+.daily-days { display: flex; gap: 6px; overflow-x: auto; margin-top: 14px; padding-bottom: 2px; }
 .daily-days .chip { flex: none; border: 1px solid var(--sep); background: transparent; color: var(--text-secondary); border-radius: 14px; padding: 4px 10px; font-size: 13px; }
 .daily-days .chip.on { color: var(--text-primary); border-color: var(--text-secondary); font-weight: 650; }
 .overlay .daily { margin-bottom: 12px; }

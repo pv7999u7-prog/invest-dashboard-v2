@@ -2159,7 +2159,7 @@ function wpRequest(sub, payload, vapid, prim, subject) {
 // 每個台股開盤日 8:25～8:35（每 10 分鐘的 liveJob 順便檢查）自動跑一次；App 也可以要求「重新分析」。
 // Claude 的雲端排程每天 8:00 會把新聞解讀寫進「0050 建議」分頁同一天那一列的 E 欄，這裡推播時一起帶上。
 const ETF_CFG_SHEET = '0050 設定', ETF_LOG_SHEET = '0050 建議', PRE_SHEET = '每日分析';
-// 每日盤前分析：Mac mini 每個平日早上 7 點跑（stock-analyst/run_daily.py），寫進「每日分析」分頁 A 日期、B 推播摘要、C 燈號總覽、D 報告 Markdown、E 產生時間；
+// 每日盤前分析：Mac mini 每個平日早上 7 點跑（stock-analyst/run_daily.py），用 etfAction 'pre' 寫進「每日分析」分頁 A 日期、B 推播摘要、C 燈號總覽、D 儀表板資料 JSON、E 產生時間；
 // 推播和 0050 合成同一則。報告 8:45 前還沒好就不等，只推 0050。
 const ETF_PUSH_SUBJECT = 'https://pv7999u7-prog.github.io/invest-dashboard-v2/';
 const ETF_LEVEL = { core: '核心投入', buy: '加碼', wait: '等待間隔', full: '預算用完', yearend: '年底投入', pause: '暫停加碼', hold: '照常', closed: '休市' };
@@ -2284,12 +2284,13 @@ function etfRows(n) {
 }
 
 /* ---------- 每日盤前分析 ---------- */
+const preDate = x => String(x).trim().replace(/^(\d{4})\D(\d{1,2})\D(\d{1,2}).*$/, (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`);
 function preRows(n) {
   const s = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(PRE_SHEET);
   if (!s || s.getLastRow() < 2) return [];
   const from = Math.max(2, s.getLastRow() - n + 1);
   return s.getRange(from, 1, s.getLastRow() - from + 1, 5).getDisplayValues().filter(r => r[0] && r[3])
-    .map(r => ({ date: r[0].trim().replace(/^(\d{4})\D(\d{1,2})\D(\d{1,2}).*$/, (m, y, mo, d) => `${y}-${mo.padStart(2, '0')}-${d.padStart(2, '0')}`), push: r[1], lights: r[2], report: r[3], at: r[4] }));
+    .map(r => ({ date: preDate(r[0]), push: r[1], lights: r[2], data: r[3], at: r[4] }));
 }
 const preToday = () => preRows(3).find(r => r.date === etfToday()) || null;
 
@@ -2366,6 +2367,20 @@ const ETF_ACTIONS = {
     subs.push({ endpoint: x.endpoint, p256dh: keys.p256dh, auth: keys.auth, device: String(p.device || '').slice(0, 40), at: Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy/MM/dd HH:mm') });
     etfSetSubs(subs.slice(-5));
     return '已開啟這台裝置的通知';
+  },
+  pre(p) {   // Mac mini 寫入每日盤前分析（同一天覆寫）
+    const date = String(p.date || ''), data = String(p.data || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('日期格式不對');
+    let obj = null; try { obj = JSON.parse(data); } catch (e) {}
+    if (!obj || typeof obj !== 'object' || data.length > 49000) throw new Error('資料格式不對或太大');
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    let s = ss.getSheetByName(PRE_SHEET);
+    if (!s) { s = ss.insertSheet(PRE_SHEET); s.getRange('A:E').setNumberFormat('@'); s.getRange(1, 1, 1, 5).setValues([['日期', '推播摘要', '燈號總覽', '儀表板資料', '產生時間']]); }
+    if (s.getLastRow() === 0) s.getRange(1, 1, 1, 5).setValues([['日期', '推播摘要', '燈號總覽', '儀表板資料', '產生時間']]);
+    const last = s.getLastRow(), dates = last > 1 ? s.getRange(2, 1, last - 1, 1).getDisplayValues().map(r => preDate(r[0])) : [];
+    const i = dates.lastIndexOf(date), row = i >= 0 ? i + 2 : last + 1;
+    s.getRange(row, 1, 1, 5).setNumberFormat('@').setValues([[date, String(p.push || '').slice(0, 120), String(p.lights || '').slice(0, 60), data, String(p.at || '')]]);
+    return `已寫入 ${date} 盤前分析`;
   },
   unsub(p) { etfSetSubs(etfSubs().filter(s => s.endpoint !== p.endpoint)); return '已關閉這台裝置的通知'; },
   run() { const adv = etfCompute(); if (adv.trading) etfSave(adv); return adv.trading ? '已重新分析' : '今天休市，沒有新的建議'; },
