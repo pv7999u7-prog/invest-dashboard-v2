@@ -4,7 +4,7 @@
 
 const LS = { cfg: 'inv2-cfg-v1', cache: 'inv2-cache-v1', hide: 'inv2-hide-v1' };   // 舊版 App 在同一個網域，key 要不同
 const AUTO_REFRESH_MIN = 5;   // App 從背景回到前景時，超過幾分鐘沒更新就重抓
-const APP_VERSION = '3.12.1';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
+const APP_VERSION = '3.12.2';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
 const LATEST_SCRIPT = 38;   // 最新 Code.gs 的 SCRIPT_VERSION
 // 目前部署的 Code.gs 是第幾版：舊版沒有版本號，用回傳的內容推斷
 const scriptVersion = () => { const r = state.raw; if (!r) return null; if (r._scriptVersion) return r._scriptVersion; return r.bb ? 3 : r._sheetUrl ? 2 : 1; };
@@ -950,7 +950,7 @@ let trendRange = '1Y';
 let usBroker = 'all';
 let twGroup = 'all';
 
-// 總覽最上面的「每日分析」入口卡：圖示＋標題＋今日大標題＋三個市場燈號，點了到 更多 → 盤前分析＋0050
+// 總覽最上面的「每日分析」入口卡：圖示＋標題＋今日大標題＋三個市場燈號，點了到 #more/etf（每日分析頁）
 function dailyBtn() {
   const list = typeof dailyList === 'function' ? dailyList() : [], r = list[list.length - 1];
   const v = r ? dailyParse(r) : null, today = r && typeof twToday === 'function' && r.date === twToday();
@@ -1391,7 +1391,6 @@ function bindRetire() {
 
 const MORE = [
   { id: 'dca', title: '定期定額', sub: '小孩帳戶與我的帳戶', icon: '↻', color: '--s3' },
-  { id: 'etf', title: '盤前分析＋0050', sub: '每日盤前報告、0050 買點建議', icon: '◆', color: '--s5' },
   { id: 'plan', title: '長期計畫', sub: '目標與實際', icon: '◎', color: '--s1' },
   { id: 'expense', title: '固定支出', sub: '每月與年度支出', icon: '▤', color: '--s2' },
   { id: 'retire', title: '退休金', sub: '勞保＋勞退試算', icon: '☂', color: '--s4' },
@@ -1791,7 +1790,7 @@ const PAGES = { overview: pageOverview, us: pageUs, tw: pageTw, crypto: pageCryp
 
 function render() {
   const r = route();
-  const tab = r.split('/')[0];
+  const tab = r === 'more/etf' ? 'overview' : r.split('/')[0];   // 每日分析從總覽按鈕進來，分頁列亮總覽
   charts.length = 0;
   ['#tabbar', '#eye', '#refresh'].forEach(s => { $(s).style.display = lock.locked ? 'none' : ''; });
   if (lock.locked) {
@@ -1859,7 +1858,7 @@ function bindPage() {
    啟動
    ================================================================ */
 document.querySelectorAll('.tabbar button').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.tab; window.scrollTo(0, 0); }));
-$('#back').addEventListener('click', () => { location.hash = route().split('/')[0]; });
+$('#back').addEventListener('click', () => { location.hash = route() === 'more/etf' ? 'overview' : route().split('/')[0]; });
 $('#refresh').addEventListener('click', () => refresh());
 
 // 下拉更新：畫面在最頂端時往下拉超過門檻、放開就重新讀取試算表

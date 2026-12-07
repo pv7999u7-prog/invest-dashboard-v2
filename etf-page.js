@@ -54,7 +54,7 @@ function etfSignals(a) {
 }
 
 function pageEtf() {
-  let h = head('盤前分析＋0050');
+  let h = head('每日分析');
   if (scriptVersion() < ETF_SCRIPT) return h + `<div class="card"><p class="cap" style="margin:0">這一頁需要 Apps Script 第 ${ETF_SCRIPT} 版，請先更新 Apps Script。</p></div>`;
   const E = state.raw && state.raw._etf;
   if ((!E || Date.now() - etfS.at > ETF_STALE_MS) && !etfS.busy && !(etfS.error && Date.now() - etfS.at < 15000)) setTimeout(() => etfLoad(), 0);
