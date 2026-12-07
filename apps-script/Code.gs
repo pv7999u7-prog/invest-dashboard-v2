@@ -8,7 +8,7 @@
 const KEY = '請改成你自己的密碼';
 
 // 程式碼版本（App 設定頁會顯示，用來確認部署的是不是最新版；這行不用改）
-const SCRIPT_VERSION = 37;
+const SCRIPT_VERSION = 38;
 
 // 要讀的工作表與範圍（試算表版面有大改時，才需要調整這裡）
 const RANGES = {
@@ -779,8 +779,13 @@ function addTwHolding(st, price, manual) {
   if (manual > 0) put(p.getRange(pr, 3), manual);
   else putF(p.getRange(pr, 3), twPriceFormula(pr));
   const s = sh('台股'), list = holdings(s), last = list[list.length - 1].row;
+  // 在最後一檔前面插一列、把最後一檔複製上去，再把新股票寫在原本最後一檔的位置。
+  // 複製會讓相對公式往上偏一格，現價（=Price!C幾）要照原樣抄回去，不然會抓到 Price 上一列別檔的價格
+  const lastF = s.getRange(last, 14).getFormula(), lastCode = s.getRange(last, 9).getDisplayValue();
   s.insertRowBefore(last);
   s.getRange(last + 1, 9, 1, 9).copyTo(s.getRange(last, 9, 1, 9));
+  if (lastF) s.getRange(last, 14).setFormula(lastF);
+  fmtCell(s.getRange(last, 9), '@').setValue(lastCode);
   const row = last + 1;
   recRow('rowIns', s, row);
   fmtCell(s.getRange(row, 9, 1, 2), '@').setValues([[st.code, st.name]]);
@@ -817,9 +822,30 @@ function resolveTw(q) {
   const known = holdings(sh('台股')).map(h => ({ code: h.code, name: h.name }))
     .concat(sh('Price').getRange('A2:B200').getValues().filter(r => r[0] !== '').map(r => ({ code: normCode(r[0]), name: String(r[1]) })));
   const hit = known.find(k => k.code === nq) || known.find(k => k.name === q) || known.find(k => k.name.indexOf(q) >= 0);
+  if (hit && hit.name && hit.name !== hit.code) return hit;
+  // 沒買過（或只有股號沒有股名）：查證交所＋櫃買的股票清單，股號或中文股名都可以
+  const dir = twDirectory();
+  const d = dir.find(k => k.code === nq) || dir.find(k => k.name === q) || dir.find(k => k.name.indexOf(q) >= 0);
+  if (d) return { code: hit ? hit.code : d.code, name: d.name };
   if (hit) return hit;
   if (/^\d{4,6}[A-Z]?$/.test(nq)) return { code: nq, name: nq };
-  throw new Error(`找不到「${q}」，第一次買的股票請輸入股號`);
+  throw new Error(`找不到「${q}」，請確認股號或股名`);
+}
+
+// 上市（證交所）＋上櫃（櫃買）所有股票的代號與中文名；只在遇到沒買過的股票時才查
+function twDirectory() {
+  const out = [], get = url => {
+    try {
+      const r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: { 'User-Agent': 'Mozilla/5.0' } });
+      return r.getResponseCode() === 200 ? JSON.parse(r.getContentText()) : [];
+    } catch (e) { return []; }
+  };
+  get('https://openapi.twse.com.tw/v1/exchangeReport/STOCK_DAY_ALL').forEach(x => out.push({ code: normCode(x.Code), name: String(x.Name).trim() }));
+  get('https://www.tpex.org.tw/openapi/v1/tpex_mainboard_daily_close_quotes').forEach(x => {
+    const c = normCode(x.SecuritiesCompanyCode);
+    if (/^\d{4,6}[A-Z]?$/.test(c)) out.push({ code: c, name: String(x.CompanyName).trim() });
+  });
+  return out;
 }
 
 // 定期定額：每張表的標題列有「累計股數」；資料列 A 股名、B 每月金額、F 總投入、G 累計股數、H 目前股價

@@ -171,7 +171,7 @@ function formTrade(market) {
         : (e.us.brokers[val(f, 'broker')] || { holdings: [] }).holdings.find(x => x.code === code);
       let s = amt ? `金額 ${m(amt)}・閒置現金 ${m(cash)} → <b>${m(cash + (buy ? -amt : amt))}</b>` : `閒置現金 ${m(cash)}`;
       if (h) s += `<br>目前持有 ${fmtN(h.qty, 4)} 股，均價 ${fmtN(h.avg, 2)}` + (buy && q ? ` → 買後均價 ${fmtN((h.avg * h.qty + p * q) / (h.qty + q), 2)}` : '');
-      else if (code && buy) s += '<br>新股票：會自動加進持股清單和 Price 分頁';
+      else if (code && buy) s += '<br>新股票：會自動查中文股名，加進持股清單和 Price 分頁';
       f.querySelector('#tradeHint').innerHTML = s;
     },
     submit(f) {
