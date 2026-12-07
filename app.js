@@ -4,7 +4,7 @@
 
 const LS = { cfg: 'inv2-cfg-v1', cache: 'inv2-cache-v1', hide: 'inv2-hide-v1' };   // 舊版 App 在同一個網域，key 要不同
 const AUTO_REFRESH_MIN = 5;   // App 從背景回到前景時，超過幾分鐘沒更新就重抓
-const APP_VERSION = '3.12.0';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
+const APP_VERSION = '3.12.1';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
 const LATEST_SCRIPT = 38;   // 最新 Code.gs 的 SCRIPT_VERSION
 // 目前部署的 Code.gs 是第幾版：舊版沒有版本號，用回傳的內容推斷
 const scriptVersion = () => { const r = state.raw; if (!r) return null; if (r._scriptVersion) return r._scriptVersion; return r.bb ? 3 : r._sheetUrl ? 2 : 1; };
@@ -950,11 +950,24 @@ let trendRange = '1Y';
 let usBroker = 'all';
 let twGroup = 'all';
 
-// 總覽最上面的「每日分析」按鈕：點了到 更多 → 盤前分析＋0050；有報告時下面一行顯示日期與三個市場燈號
+// 總覽最上面的「每日分析」入口卡：圖示＋標題＋今日大標題＋三個市場燈號，點了到 更多 → 盤前分析＋0050
 function dailyBtn() {
   const list = typeof dailyList === 'function' ? dailyList() : [], r = list[list.length - 1];
-  const sub = r ? `${String(r.date).slice(5).replace('-', '/')}　${esc(r.lights || '')}` : '每個平日早上自動產生';
-  return `<a class="btn dailyBtn" href="#more/etf">📊 每日分析<small>${sub}</small></a>`;
+  const v = r ? dailyParse(r) : null, today = r && typeof twToday === 'function' && r.date === twToday();
+  const date = r ? String(r.date).slice(5).replace('-', '/') : '';
+  const tone = { '🟢': 'g', '🟡': 'y', '🔴': 'r' };
+  const chips = r ? [...String(r.lights || '').matchAll(/([^\s🟢🟡🔴]+)\s*(🟢|🟡|🔴)/gu)]
+    .map(m => `<span class="dbChip ${tone[m[2]]}"><i></i>${esc(m[1])}</span>`).join('') : '';
+  const icon = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 3 7-8"/><path d="M15 7h4v4"/></svg>`;
+  return `<a class="dailyBtn" href="#more/etf">
+    <span class="dbIcon">${icon}</span>
+    <span class="dbBody">
+      <span class="dbTop"><b>每日分析</b>${r ? `<em class="${today ? 'live' : ''}">${today ? '今日 ' : '最新 '}${date}</em>` : ''}</span>
+      <span class="dbHead">${v && v.headline ? esc(v.headline) : '每個平日早上自動產生盤前分析'}</span>
+      ${chips ? `<span class="dbChips">${chips}</span>` : ''}
+    </span>
+    <span class="dbGo">›</span>
+  </a>`;
 }
 
 function pageOverview(d) {
