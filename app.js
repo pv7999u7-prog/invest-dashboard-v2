@@ -4,7 +4,7 @@
 
 const LS = { cfg: 'inv2-cfg-v1', cache: 'inv2-cache-v1', hide: 'inv2-hide-v1' };   // 舊版 App 在同一個網域，key 要不同
 const AUTO_REFRESH_MIN = 5;   // App 從背景回到前景時，超過幾分鐘沒更新就重抓
-const APP_VERSION = '3.11.1';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
+const APP_VERSION = '3.12.0';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
 const LATEST_SCRIPT = 38;   // 最新 Code.gs 的 SCRIPT_VERSION
 // 目前部署的 Code.gs 是第幾版：舊版沒有版本號，用回傳的內容推斷
 const scriptVersion = () => { const r = state.raw; if (!r) return null; if (r._scriptVersion) return r._scriptVersion; return r.bb ? 3 : r._sheetUrl ? 2 : 1; };
@@ -950,11 +950,19 @@ let trendRange = '1Y';
 let usBroker = 'all';
 let twGroup = 'all';
 
+// 總覽最上面的「每日分析」按鈕：點了到 更多 → 盤前分析＋0050；有報告時下面一行顯示日期與三個市場燈號
+function dailyBtn() {
+  const list = typeof dailyList === 'function' ? dailyList() : [], r = list[list.length - 1];
+  const sub = r ? `${String(r.date).slice(5).replace('-', '/')}　${esc(r.lights || '')}` : '每個平日早上自動產生';
+  return `<a class="btn dailyBtn" href="#more/etf">📊 每日分析<small>${sub}</small></a>`;
+}
+
 function pageOverview(d) {
   const t = d.total;
   if (!t) return '<div class="empty">找不到 Total Overall 的資料</div>';
   const earnPct = t.cost ? t.earn / t.cost : null;
   let h = `${head('總覽', [['＋ 成本變更', 'cost']])}
+  ${dailyBtn()}
   <div class="card hero">
     <div class="lbl">總資產現值（不含房產）</div>
     <div class="big">${ntd(t.value)}</div>
