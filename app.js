@@ -4,8 +4,8 @@
 
 const LS = { cfg: 'inv2-cfg-v1', cache: 'inv2-cache-v1', hide: 'inv2-hide-v1' };   // 舊版 App 在同一個網域，key 要不同
 const AUTO_REFRESH_MIN = 5;   // App 從背景回到前景時，超過幾分鐘沒更新就重抓
-const APP_VERSION = '3.13.0';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
-const LATEST_SCRIPT = 40;   // 最新 Code.gs 的 SCRIPT_VERSION
+const APP_VERSION = '3.14.0';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
+const LATEST_SCRIPT = 41;   // 最新 Code.gs 的 SCRIPT_VERSION
 // 目前部署的 Code.gs 是第幾版：舊版沒有版本號，用回傳的內容推斷
 const scriptVersion = () => { const r = state.raw; if (!r) return null; if (r._scriptVersion) return r._scriptVersion; return r.bb ? 3 : r._sheetUrl ? 2 : 1; };
 
@@ -1130,7 +1130,7 @@ function pageUs(d) {
   const t = all.total;
   const fx = d.total && d.total.fx;
   if (!all.groups.some(g => g.name === usBroker)) usBroker = 'all';
-  let h = `${head('美股', [['＋ 買賣', 'trade', 'us']])}
+  let h = `${head('美股', [['⇄ 轉出', 'transfer', 'us'], ['＋ 買賣', 'trade', 'us']])}
   <div class="card hero">
     <div class="lbl">美股總值（含定期定額與小孩）</div>
     <div class="big">${usd(t.value)}</div>
@@ -1173,7 +1173,7 @@ function pageTw(d) {
   if (!w || !all) return '<div class="empty">找不到台股的資料</div>';
   const t = all.total;
   if (!all.groups.some(g => g.name === twGroup)) twGroup = 'all';
-  let h = `${head('台股', [['＋ 買賣', 'trade', 'tw']])}
+  let h = `${head('台股', [['⇄ 轉出', 'transfer', 'tw'], ['＋ 買賣', 'trade', 'tw']])}
   <div class="card hero">
     <div class="lbl">台股總值（含定期定額與小孩）</div>
     <div class="big">${ntd(t.value)}</div>
@@ -1416,7 +1416,7 @@ function pageMore() {
 
 // 更多 →「定期定額」：左右兩個分頁，小孩帳戶／我的帳戶（舊的 #more/kids 會自動轉過來）
 let dcaTab = 'kids';
-const dcaHead = () => head('定期定額', [['＋ 本月定期定額', 'dca']]) +
+const dcaHead = () => head('定期定額', [['⇄ 轉帳', 'transfer', 'dca'], ['＋ 本月定期定額', 'dca']]) +
   `<div class="seg" id="dcaSeg"><button data-k="kids" class="${dcaTab === 'kids' ? 'on' : ''}">小孩帳戶</button><button data-k="my" class="${dcaTab === 'my' ? 'on' : ''}">我的帳戶</button></div>`;
 const pageDcaTab = d => (dcaTab === 'my' ? pageDca(d) : pageKids(d));
 

@@ -244,43 +244,74 @@ function formCryptoFlow() {
 function formTransfer(from) {
   if (scriptVersion() < 40) { toast('帳戶間轉帳要先把 Apps Script 更新到第 40 版'); return; }
   const e = ed(), brokers = Object.keys(e.us.brokers);
-  const accts = [['tw', '台股（台幣）'], ...brokers.map(b => [b, `美股 ${b}（美金）`]), ['crypto', '加密貨幣 USDT']];
-  const cur = k => (k === 'tw' ? 'NT$' : k === 'crypto' ? 'USDT ' : 'US$');
-  const cashOf = k => (k === 'tw' ? e.tw.cash : k === 'crypto' ? e.crypto.cash : (e.us.brokers[k] || {}).cash) || 0;
+  // 41 版起可以轉進／轉出我的定期定額（小孩的錢不在同一個口袋，不列）
+  const dcas = scriptVersion() >= 41 ? (e.dca || []).filter(i => i.owner === '我') : [];
+  const dcaOf = k => dcas.find(i => 'dca:' + i.id === k);
+  const accts = [['tw', '台股（台幣）'], ...brokers.map(b => [b, `美股 ${b}（美金）`]), ['crypto', '加密貨幣 USDT'],
+    ...dcas.map(i => ['dca:' + i.id, `定期定額 ${i.name}（${i.cur === 'USD' ? '美金' : '台幣'}）`])];
+  const ntdOf = k => k === 'tw' || !!(dcaOf(k) && dcaOf(k).cur !== 'USD');
+  const cur = k => (ntdOf(k) ? 'NT$' : k === 'crypto' ? 'USDT ' : 'US$');
+  // 定期定額沒有閒置現金，顯示「累計投入」
+  const cashOf = k => (k === 'tw' ? e.tw.cash : k === 'crypto' ? e.crypto.cash : dcaOf(k) ? dcaOf(k).invested : (e.us.brokers[k] || {}).cash) || 0;
   const name = k => (accts.find(a => a[0] === k) || [k, k])[1].replace(/（.*）/, '');
-  const f0 = from || 'crypto', t0 = f0 === 'tw' ? brokers[0] : 'tw';
+  // 從各頁的「轉出」進來：'us' 預設第一個券商、'dca' 預設第一個我的定期定額（41 版前沒有就退回台股）
+  if (from === 'us') from = brokers[0];
+  if (from === 'dca') from = dcas.length ? 'dca:' + dcas[0].id : 'tw';
+  const f0 = accts.some(a => a[0] === from) ? from : 'crypto';
+  const t0 = f0 === 'tw' ? (brokers[0] || 'crypto') : 'tw';
   // 從加密貨幣轉出時預填 USDT 全部餘額（原值，不四捨五入，免得比餘額多一點點被擋）
   const pre = f0 === 'crypto' && e.crypto.cash > 0 ? String(e.crypto.cash) : '';
   openSheet({
     title: '帳戶間轉帳',
-    body: '<p class="hint" style="margin-top:0">錢在自己的投資帳戶之間搬（例如加密貨幣換回台幣放台股、美金換台幣），<b>總投入成本不變</b>。真的把錢拿出去花，或從薪水放新的錢進來，才用「成本變更」。</p>' +
+    body: '<p class="hint" style="margin-top:0">錢在自己的投資帳戶之間搬（台股、美股、加密貨幣、我的定期定額），<b>總投入成本不變</b>。真的把錢拿出去花，或從薪水放新的錢進來，才用「成本變更」。</p>' +
       fDate('date', '日期') +
       `<div class="row2">${fSelect('from', '轉出帳戶', accts, f0)}${fSelect('to', '轉入帳戶', accts, t0)}</div>` +
       `<div class="row2">${fNum('out', '轉出金額', pre, '轉出帳戶的幣別')}${fNum('in', '實際收到', '', '轉入帳戶的幣別')}</div>` +
+      `<div id="xfSh">${fNum('shares', '股數', '', '', '')}</div>` +
       hint('xfHint') + fText('note', '備註', '', '例如 USDT 換回台幣'),
     after(f) {
-      const fr = val(f, 'from'), to = val(f, 'to');
+      const fr = val(f, 'from'), to = val(f, 'to'), dF = dcaOf(fr), dT = dcaOf(to);
       // 換了轉出帳戶：預填的 USDT 餘額已經不對，清掉
       if (pre && fr !== 'crypto' && val(f, 'out') === pre) f.querySelector('[name="out"]').value = '';
-      const o = Math.max(0, nval(f, 'out') || 0), i = Math.max(0, nval(f, 'in') || 0);
-      const m = (k, n) => (n < 0 ? '−' : '') + cur(k) + fmtN(Math.abs(n), k === 'tw' ? 0 : 2);
-      let s = fr === to ? '轉出和轉入要選不同帳戶' :
-        `${name(fr)} ${m(fr, cashOf(fr))} → <b>${m(fr, cashOf(fr) - o)}</b><br>${name(to)} ${m(to, cashOf(to))} → <b>${m(to, cashOf(to) + i)}</b>`;
+      // 股數欄：從定期定額轉出＝賣掉的股數（必填）；轉進定期定額＝買到的股數（可空白，之後扣款時再更新）
+      const shBox = f.querySelector('#xfSh');
+      shBox.style.display = dF || dT ? '' : 'none';
+      shBox.querySelector('span').innerHTML = dF ? `賣掉的股數<em>${esc(dF.name)} 目前 ${fmtN(dF.shares, 4)} 股</em>` :
+        dT ? `買到的股數<em>空白＝之後扣款時再一起更新</em>` : '股數';
+      const o = Math.max(0, nval(f, 'out') || 0), i = Math.max(0, nval(f, 'in') || 0), n = Math.max(0, nval(f, 'shares') || 0);
+      const m = (k, v) => (v < 0 ? '−' : '') + cur(k) + fmtN(Math.abs(v), ntdOf(k) ? 0 : 2);
+      const after = (k, v, isIn) => {
+        const x = dcaOf(k);
+        if (!x) return m(k, cashOf(k) + v);
+        // 贖回時總投入按股數比例扣成本，不是扣賣得的金額
+        const inv = isIn ? cashOf(k) + v : x.shares ? cashOf(k) * (1 - Math.min(n, x.shares) / x.shares) : cashOf(k);
+        return m(k, inv) + `・${fmtN(isIn ? x.shares + n : Math.max(0, x.shares - n), 4)} 股`;
+      };
+      let s = fr === to ? '轉出和轉入要選不同帳戶' : dF && dT ? '定期定額之間不能直接轉，請先轉到台股或美股' :
+        `${name(fr)}${dF ? '（累計投入）' : ''} ${m(fr, cashOf(fr))} → <b>${after(fr, -o, false)}</b><br>${name(to)}${dT ? '（累計投入）' : ''} ${m(to, cashOf(to))} → <b>${after(to, i, true)}</b>`;
       if (fr !== to && o && i) {
-        const tw = k => k === 'tw';
-        if (tw(fr) !== tw(to)) s += `<br>換算匯率約 ${fmtN(tw(to) ? i / o : o / i, 3)}`;
+        if (ntdOf(fr) !== ntdOf(to)) s += `<br>換算匯率約 ${fmtN(ntdOf(to) ? i / o : o / i, 3)}`;
         else if (Math.abs(o - i) > 0.005) s += `<br>差額 ${fmtN(o - i, 2)}（手續費或匯差）`;
       }
       if (fr === 'crypto' && o > cashOf('crypto') + 1e-6) s += '<br><b>轉出比 USDT 餘額多</b>';
+      if (dF && n > dF.shares + 1e-9) s += `<br><b>${esc(dF.name)} 只有 ${fmtN(dF.shares, 4)} 股</b>`;
       f.querySelector('#xfHint').innerHTML = s;
     },
     submit(f) {
-      const fr = val(f, 'from'), to = val(f, 'to');
+      const fr = val(f, 'from'), to = val(f, 'to'), dF = dcaOf(fr), dT = dcaOf(to);
       if (fr === to) throw new Error('轉出和轉入要選不同帳戶');
+      if (dF && dT) throw new Error('定期定額之間不能直接轉，請先轉到台股或美股');
       const o = req(nval(f, 'out'), '轉出金額'), i = req(nval(f, 'in'), '實際收到');
       if (!(o > 0) || !(i > 0)) throw new Error('金額要大於 0');
       if (fr === 'crypto' && o > (e.crypto.cash || 0) + 1e-6) throw new Error('轉出比 USDT 餘額多');
-      return ['transfer', { date: slash(val(f, 'date')), from: fr, to, out: o, in: i, note: val(f, 'note') }];
+      const p = { date: slash(val(f, 'date')), from: fr, to, out: o, in: i, note: val(f, 'note') };
+      if (dF || dT) {
+        const n = nval(f, 'shares');
+        if (dF && !(n > 0)) throw new Error('請填賣掉的股數');
+        if (dF && n > dF.shares + 1e-9) throw new Error(`${dF.name} 只有 ${dF.shares} 股`);
+        if (n > 0) p.shares = n;
+      }
+      return ['transfer', p];
     }
   });
 }

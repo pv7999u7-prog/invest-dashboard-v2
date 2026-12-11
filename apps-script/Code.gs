@@ -8,7 +8,7 @@
 const KEY = '請改成你自己的密碼';
 
 // 程式碼版本（App 設定頁會顯示，用來確認部署的是不是最新版；這行不用改）
-const SCRIPT_VERSION = 40;
+const SCRIPT_VERSION = 41;
 
 // 要讀的工作表與範圍（試算表版面有大改時，才需要調整這裡）
 const RANGES = {
@@ -337,18 +337,20 @@ const ACTIONS = {
 
   // 帳戶間轉帳（40 版）：錢從一個投資帳戶搬到另一個，總投入成本（Total Overall）不變。
   // from／to：'tw'（台股，台幣）、'CUBE'／'Firstrade'（美股，美金）、'crypto'（Binance USDT）
+  //           'dca:<項目 id>'（41 版，我的定期定額；轉進＝用這筆錢加買，轉出＝贖回；shares＝買到／賣掉的股數）
   // out＝轉出帳戶扣掉的金額（轉出帳戶的幣別）、in＝轉入帳戶實際收到的金額（換匯、手續費後）
   // 兩邊明細各記一筆、同一個備註（明細頁會認成同一組），閒置現金各自增減
   transfer(p) {
     const date = toDate(p.date), from = String(p.from || ''), to = String(p.to || '');
-    const ok = k => k === 'tw' || k === 'crypto' || !!BROKERS[k];
+    const ok = k => k === 'tw' || k === 'crypto' || !!BROKERS[k] || !!dcaOf(k);
     if (!ok(from) || !ok(to)) throw new Error('請選轉出和轉入帳戶');
     if (from === to) throw new Error('轉出和轉入不能是同一個帳戶');
+    if (dcaOf(from) && dcaOf(to)) throw new Error('定期定額之間不能直接轉，請先轉到台股或美股');
     const out = need(p.out, '轉出金額'), inn = need(p.in, '轉入金額');
     if (out <= 0 || inn <= 0) throw new Error('金額要大於 0');
     const note = String(p.note || '').trim() || `${xferName(from)}轉${xferName(to)}`;
-    xferLeg(from, date, -out, note, to);
-    xferLeg(to, date, inn, note, from);
+    xferLeg(from, date, -out, note, to, p.shares);
+    xferLeg(to, date, inn, note, from, p.shares);
     return `已記錄轉帳：${xferName(from)} ${fmt2(out)} → ${xferName(to)} ${fmt2(inn)}`;
   },
 
@@ -996,11 +998,33 @@ function cryptoTrade(p, date, price, qty, buy, amt) {
 }
 
 // 加密貨幣分頁 Y～AF 欄的交易紀錄（L～U 欄是原本的已兌現表和備註，不要動）
-function xferName(k) { return k === 'tw' ? '台股' : k === 'crypto' ? '加密貨幣' : '美股 ' + k; }
+function xferName(k) { const d = dcaOf(k); return k === 'tw' ? '台股' : k === 'crypto' ? '加密貨幣' : d ? '定期定額 ' + d.name : '美股 ' + k; }
+// 'dca:<id>' → 我的定期定額項目（小孩的不算，錢不是同一個口袋）
+function dcaOf(k) {
+  if (!/^dca:/.test(String(k))) return null;
+  const id = String(k).slice(4);
+  return dcaItems().find(i => i.id === id && i.owner === '我') || null;
+}
 function fmt2(n) { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
 
 // 轉帳的一邊：amt 正＝轉進這個帳戶、負＝轉出；other 是另一邊的帳戶（寫在加密貨幣明細的類型）
-function xferLeg(acct, date, amt, note, other) {
+function xferLeg(acct, date, amt, note, other, shares) {
+  const d = dcaOf(acct);
+  if (d) {
+    // 定期定額沒有閒置現金：轉進＝總投入加這筆、股數加上；轉出＝贖回，總投入按賣掉的股數比例扣成本
+    const s = sh(d.sheet), sh0 = num(shares);
+    if (amt > 0) {
+      put(s.getRange(d.row, d.col + 5), round2(d.invested + amt));
+      if (sh0 > 0) put(s.getRange(d.row, d.col + 6), Math.round((d.shares + sh0) * 1e4) / 1e4);
+    } else {
+      if (!(sh0 > 0)) throw new Error('從定期定額轉出要填賣掉的股數');
+      if (sh0 > d.shares + 1e-9) throw new Error(`${d.name} 只有 ${d.shares} 股，不能賣 ${sh0} 股`);
+      const cost = d.shares ? d.invested * sh0 / d.shares : 0;
+      put(s.getRange(d.row, d.col + 5), round2(Math.max(0, d.invested - cost)));
+      put(s.getRange(d.row, d.col + 6), Math.round((d.shares - sh0) * 1e4) / 1e4);
+    }
+    return;
+  }
   if (acct === 'tw') {
     const s = sh('台股'), last = lastRowOf(s, 'A', '日期');
     appendRow(s, last, 1, 10, { 1: date, 2: '', 3: -amt, 4: '', 5: '', 6: '', 7: '', 8: '', 9: '', 10: note });
