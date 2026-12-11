@@ -239,6 +239,52 @@ function formCryptoFlow() {
   });
 }
 
+/* ---------- 2b2. 帳戶間轉帳（Apps Script 40 版）：總成本不變，兩邊閒置現金各自增減 ---------- */
+// from：預選的轉出帳戶（例如加密貨幣頁的按鈕帶 'crypto'，預設把 USDT 全部轉出）
+function formTransfer(from) {
+  if (scriptVersion() < 40) { toast('帳戶間轉帳要先把 Apps Script 更新到第 40 版'); return; }
+  const e = ed(), brokers = Object.keys(e.us.brokers);
+  const accts = [['tw', '台股（台幣）'], ...brokers.map(b => [b, `美股 ${b}（美金）`]), ['crypto', '加密貨幣 USDT']];
+  const cur = k => (k === 'tw' ? 'NT$' : k === 'crypto' ? 'USDT ' : 'US$');
+  const cashOf = k => (k === 'tw' ? e.tw.cash : k === 'crypto' ? e.crypto.cash : (e.us.brokers[k] || {}).cash) || 0;
+  const name = k => (accts.find(a => a[0] === k) || [k, k])[1].replace(/（.*）/, '');
+  const f0 = from || 'crypto', t0 = f0 === 'tw' ? brokers[0] : 'tw';
+  // 從加密貨幣轉出時預填 USDT 全部餘額（原值，不四捨五入，免得比餘額多一點點被擋）
+  const pre = f0 === 'crypto' && e.crypto.cash > 0 ? String(e.crypto.cash) : '';
+  openSheet({
+    title: '帳戶間轉帳',
+    body: '<p class="hint" style="margin-top:0">錢在自己的投資帳戶之間搬（例如加密貨幣換回台幣放台股、美金換台幣），<b>總投入成本不變</b>。真的把錢拿出去花，或從薪水放新的錢進來，才用「成本變更」。</p>' +
+      fDate('date', '日期') +
+      `<div class="row2">${fSelect('from', '轉出帳戶', accts, f0)}${fSelect('to', '轉入帳戶', accts, t0)}</div>` +
+      `<div class="row2">${fNum('out', '轉出金額', pre, '轉出帳戶的幣別')}${fNum('in', '實際收到', '', '轉入帳戶的幣別')}</div>` +
+      hint('xfHint') + fText('note', '備註', '', '例如 USDT 換回台幣'),
+    after(f) {
+      const fr = val(f, 'from'), to = val(f, 'to');
+      // 換了轉出帳戶：預填的 USDT 餘額已經不對，清掉
+      if (pre && fr !== 'crypto' && val(f, 'out') === pre) f.querySelector('[name="out"]').value = '';
+      const o = Math.max(0, nval(f, 'out') || 0), i = Math.max(0, nval(f, 'in') || 0);
+      const m = (k, n) => (n < 0 ? '−' : '') + cur(k) + fmtN(Math.abs(n), k === 'tw' ? 0 : 2);
+      let s = fr === to ? '轉出和轉入要選不同帳戶' :
+        `${name(fr)} ${m(fr, cashOf(fr))} → <b>${m(fr, cashOf(fr) - o)}</b><br>${name(to)} ${m(to, cashOf(to))} → <b>${m(to, cashOf(to) + i)}</b>`;
+      if (fr !== to && o && i) {
+        const tw = k => k === 'tw';
+        if (tw(fr) !== tw(to)) s += `<br>換算匯率約 ${fmtN(tw(to) ? i / o : o / i, 3)}`;
+        else if (Math.abs(o - i) > 0.005) s += `<br>差額 ${fmtN(o - i, 2)}（手續費或匯差）`;
+      }
+      if (fr === 'crypto' && o > cashOf('crypto') + 1e-6) s += '<br><b>轉出比 USDT 餘額多</b>';
+      f.querySelector('#xfHint').innerHTML = s;
+    },
+    submit(f) {
+      const fr = val(f, 'from'), to = val(f, 'to');
+      if (fr === to) throw new Error('轉出和轉入要選不同帳戶');
+      const o = req(nval(f, 'out'), '轉出金額'), i = req(nval(f, 'in'), '實際收到');
+      if (!(o > 0) || !(i > 0)) throw new Error('金額要大於 0');
+      if (fr === 'crypto' && o > (e.crypto.cash || 0) + 1e-6) throw new Error('轉出比 USDT 餘額多');
+      return ['transfer', { date: slash(val(f, 'date')), from: fr, to, out: o, in: i, note: val(f, 'note') }];
+    }
+  });
+}
+
 /* ---------- 2c. 台股現價：上櫃等抓不到價格的股票手動填，也可以改回自動抓價 ---------- */
 function formTwPrice(code) {
   const x = ((ed().tw && ed().tw.prices) || []).find(p => p.code === code);
@@ -622,7 +668,7 @@ function formRetire(rowNo) {
 }
 
 /* ---------- 綁定 ---------- */
-const FORMS = { cost: formCost, trade: formTrade, twPrice: formTwPrice, cryptoFlow: formCryptoFlow, dca: formDca, plan: formPlan, expense: formExpense, loan: formLoan, house: formHouse, milestone: formMilestone, career: formCareer, careerEvent: formCareerEvent, ledger: formLedger, cash: formCash, retire: formRetire };
+const FORMS = { cost: formCost, transfer: formTransfer, trade: formTrade, twPrice: formTwPrice, cryptoFlow: formCryptoFlow, dca: formDca, plan: formPlan, expense: formExpense, loan: formLoan, house: formHouse, milestone: formMilestone, career: formCareer, careerEvent: formCareerEvent, ledger: formLedger, cash: formCash, retire: formRetire };
 
 function bindEdit() {
   // ＋ 開頭的按鈕是「新增」：加號換成金色

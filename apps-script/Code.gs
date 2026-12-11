@@ -8,7 +8,7 @@
 const KEY = '請改成你自己的密碼';
 
 // 程式碼版本（App 設定頁會顯示，用來確認部署的是不是最新版；這行不用改）
-const SCRIPT_VERSION = 38;
+const SCRIPT_VERSION = 40;
 
 // 要讀的工作表與範圍（試算表版面有大改時，才需要調整這裡）
 const RANGES = {
@@ -333,6 +333,23 @@ const ACTIONS = {
     addTo(sh(CRYPTO).getRange(c.row, 3), sign * usdt);
     cryptoLog(date, label, 'USDT', CRYPTO_CASH[1], '', '', sign * usdt, note);
     return `已記錄加密貨幣${sign > 0 ? '轉入' : '轉出'} ${usdt} USDT`;
+  },
+
+  // 帳戶間轉帳（40 版）：錢從一個投資帳戶搬到另一個，總投入成本（Total Overall）不變。
+  // from／to：'tw'（台股，台幣）、'CUBE'／'Firstrade'（美股，美金）、'crypto'（Binance USDT）
+  // out＝轉出帳戶扣掉的金額（轉出帳戶的幣別）、in＝轉入帳戶實際收到的金額（換匯、手續費後）
+  // 兩邊明細各記一筆、同一個備註（明細頁會認成同一組），閒置現金各自增減
+  transfer(p) {
+    const date = toDate(p.date), from = String(p.from || ''), to = String(p.to || '');
+    const ok = k => k === 'tw' || k === 'crypto' || !!BROKERS[k];
+    if (!ok(from) || !ok(to)) throw new Error('請選轉出和轉入帳戶');
+    if (from === to) throw new Error('轉出和轉入不能是同一個帳戶');
+    const out = need(p.out, '轉出金額'), inn = need(p.in, '轉入金額');
+    if (out <= 0 || inn <= 0) throw new Error('金額要大於 0');
+    const note = String(p.note || '').trim() || `${xferName(from)}轉${xferName(to)}`;
+    xferLeg(from, date, -out, note, to);
+    xferLeg(to, date, inn, note, from);
+    return `已記錄轉帳：${xferName(from)} ${fmt2(out)} → ${xferName(to)} ${fmt2(inn)}`;
   },
 
   // 里程碑：op 'add'（加在最後）、'set'（改）、'del'（刪除）；kind 'life' 是人生里程碑，其他是投資里程碑（Milestone 分頁）
@@ -979,6 +996,27 @@ function cryptoTrade(p, date, price, qty, buy, amt) {
 }
 
 // 加密貨幣分頁 Y～AF 欄的交易紀錄（L～U 欄是原本的已兌現表和備註，不要動）
+function xferName(k) { return k === 'tw' ? '台股' : k === 'crypto' ? '加密貨幣' : '美股 ' + k; }
+function fmt2(n) { return Number(n).toLocaleString('en-US', { maximumFractionDigits: 2 }); }
+
+// 轉帳的一邊：amt 正＝轉進這個帳戶、負＝轉出；other 是另一邊的帳戶（寫在加密貨幣明細的類型）
+function xferLeg(acct, date, amt, note, other) {
+  if (acct === 'tw') {
+    const s = sh('台股'), last = lastRowOf(s, 'A', '日期');
+    appendRow(s, last, 1, 10, { 1: date, 2: '', 3: -amt, 4: '', 5: '', 6: '', 7: '', 8: '', 9: '', 10: note });
+    addTo(s.getRange('C3'), amt);
+  } else if (BROKERS[acct]) {
+    const s = sh('美股'), last = lastRowOf(s, 'A', '日期');
+    appendRow(s, last, 1, 10, { 1: date, 2: acct, 3: -amt, 4: '', 5: '', 6: '', 7: '', 8: '', 9: '', 10: note });
+    addTo(s.getRange('C' + BROKERS[acct]), amt);
+  } else if (acct === 'crypto') {
+    const c = cryptoCash();
+    if (amt < 0 && -amt > c.qty + 1e-6) throw new Error(`USDT 只有 ${c.qty}，不能轉出 ${-amt}`);
+    addTo(sh(CRYPTO).getRange(c.row, 3), amt);
+    cryptoLog(date, amt > 0 ? '從' + xferName(other) + '轉入' : '轉出到' + xferName(other), 'USDT', CRYPTO_CASH[1], '', '', amt, note);
+  }
+}
+
 function cryptoLog(date, type, coin, where, price, qty, usdt, note) {
   const s = sh(CRYPTO), row = firstEmpty(s, 'Y', 2);
   put(fmtCell(s.getRange(row, 25), 'yyyy/mm/dd'), date);
@@ -2407,6 +2445,11 @@ const ETF_ACTIONS = {
     const i = dates.lastIndexOf(date), row = i >= 0 ? i + 2 : last + 1;
     s.getRange(row, 1, 1, 5).setNumberFormat('@').setValues([[date, String(p.push || '').slice(0, 120), String(p.lights || '').slice(0, 60), data, String(p.at || '')]]);
     return `已寫入 ${date} 盤前分析`;
+  },
+  notify(p) {   // Mac mini 其他小工具的推播（例：每週一三五查中華電信尾號 0409 空號，cht-number-watch/check.py）
+    const title = String(p.title || '').slice(0, 60), body = String(p.body || '').slice(0, 300);
+    if (!title) throw new Error('沒有標題');
+    return etfPushAll({ title, body, url: './', tag: String(p.tag || 'notify').slice(0, 40) });
   },
   unsub(p) { etfSetSubs(etfSubs().filter(s => s.endpoint !== p.endpoint)); return '已關閉這台裝置的通知'; },
   run() { const adv = etfCompute(); if (adv.trading) etfSave(adv); return adv.trading ? '已重新分析' : '今天休市，沒有新的建議'; },
