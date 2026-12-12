@@ -51,22 +51,34 @@ function dailyHero(v, r, old) {
 }
 
 /* ---------- 持股：漲跌色塊，點一塊看細節 ---------- */
+// 均線穿越 x：[[線, 方向, 日期, 天前], ...]（天前 0＝最新一根 K 棒；美股是前一晚），舊報告沒有這個欄位
+const dX = x => x.x || [];
+const dXWhen = y => y[2].slice(5).replace('-', '/');
+const dXTag = y => `<span class="dx ${y[1] === '突破' ? 'up' : 'down'}">${y[1] === '突破' ? '▲' : '▼'}${y[0][0]}</span>`;
+function dailyCross(v) {
+  const list = v.hold.filter(x => dX(x).length);
+  if (!list.length) return '';
+  return `<div class="dxbox"><div class="dxh">📐 剛突破／跌破月線、季線（近 3 個交易日）</div>${list.map(x => dX(x).map(y =>
+    `<button class="dxrow ${y[1] === '突破' ? 'up' : 'down'}" data-dhold="${esc(x.m + ':' + x.c)}"><b>${esc(x.m === 'tw' ? x.n : x.c)}</b><span>${y[1] === '突破' ? '▲ 突破' : '▼ 跌破'}${esc(y[0])}</span><em>${dXWhen(y)}</em></button>`).join('')).join('')}</div>`;
+}
 function dailyHold(v) {
   const groups = [['tw', '台股'], ['us', '美股'], ['crypto', '加密貨幣']];
   const sel = dailyS.hold && v.hold.find(h => h.m + ':' + h.c === dailyS.hold);
-  let h = groups.map(([m, name]) => {
+  let h = dailyCross(v) + groups.map(([m, name]) => {
     const list = v.hold.filter(x => x.m === m).sort((a, b) => (b.chg || 0) - (a.chg || 0));
     if (!list.length) return '';
     return `<div class="dgl">${name}</div><div class="dgrid">${list.map(x => {
       const a = Math.min(1, Math.abs(x.chg || 0) / 8), t = dTone(x.chg), key = x.m + ':' + x.c;
       const bg = t === 'up' ? `rgba(95,211,154,${0.08 + a * 0.45})` : t === 'down' ? `rgba(255,122,122,${0.08 + a * 0.45})` : 'rgba(255,255,255,.05)';
-      return `<button class="dtile${sel && sel === x ? ' on' : ''}${x.note ? ' noted' : ''}" data-dhold="${esc(key)}" style="background:${bg}"><span class="dtn">${esc(m === 'tw' ? x.n : x.c)}</span><span class="dtc">${dPct(x.chg)}</span><span class="dtl">${dLight(x.l)}</span></button>`;
+      const xs = dX(x), xc = xs.length ? (xs.some(y => y[1] === '突破') ? (xs.some(y => y[1] === '跌破') ? ' xmix' : ' xup') : ' xdn') : '';
+      return `<button class="dtile${sel && sel === x ? ' on' : ''}${x.note ? ' noted' : ''}${xc}" data-dhold="${esc(key)}" style="background:${bg}"><span class="dtn">${esc(m === 'tw' ? x.n : x.c)}</span><span class="dtc">${dPct(x.chg)}</span><span class="dtl">${dLight(x.l)}${dX(x).map(dXTag).join('')}</span></button>`;
     }).join('')}</div>`;
   }).join('');
   if (sel) {
     h += `<div class="dhd"><div class="etf-top"><b>${esc(sel.n)}（${esc(sel.c)}）</b><span>${dLight(sel.l)} ${esc(sel.s)}</span></div>
       ${sel.note ? `<p class="dnote">${esc(sel.note)}</p>` : ''}
       <div class="kv pol"><span>收盤</span><span>${dNum(sel.p, sel.p < 10 ? 2 : 1)}（${dPct(sel.chg)}）</span></div>
+      ${dX(sel).map(y => `<div class="kv pol"><span>${y[1] === '突破' ? '▲' : '▼'} ${esc(y[1] + y[0])}</span><span class="${y[1] === '突破' ? 'up' : 'down'}">${dXWhen(y)}</span></div>`).join('')}
       <div class="kv pol"><span>近 20 日</span><span class="${dTone(sel.d20)}">${dPct(sel.d20)}</span></div>
       <div class="kv pol"><span>距一年高點</span><span>${dPct(sel.d52)}</span></div>
       <div class="kv pol"><span>比年線（一年平均）</span><span>${dPct(sel.b240)}</span></div>
