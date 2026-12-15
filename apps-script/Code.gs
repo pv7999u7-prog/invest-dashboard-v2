@@ -8,7 +8,7 @@
 const KEY = '請改成你自己的密碼';
 
 // 程式碼版本（App 設定頁會顯示，用來確認部署的是不是最新版；這行不用改）
-const SCRIPT_VERSION = 41;
+const SCRIPT_VERSION = 42;
 
 // 要讀的工作表與範圍（試算表版面有大改時，才需要調整這裡）
 const RANGES = {
@@ -823,8 +823,11 @@ function addUsHolding(broker, code, price) {
     putF(p.getRange(pr, 6), liveWrap(`"US:"&UPPER(E${pr})`, `GOOGLEFINANCE("${code}")`));
   }
   const s = sh('美股'), list = usHoldings(broker), last = list[list.length - 1].row;
+  // 複製會讓相對公式往上偏一格（AMDL 曾因此抓到 ON 的價格），原本最後一檔的現價公式要照原樣抄回去
+  const lastF = s.getRange(last, 13).getFormula();
   s.insertRowBefore(last);
   s.getRange(last + 1, 9, 1, 9).copyTo(s.getRange(last, 9, 1, 9));
+  if (lastF) s.getRange(last, 13).setFormula(lastF);
   const row = last + 1;
   recRow('rowIns', s, row);
   s.getRange(row, 9).setValue(code);
