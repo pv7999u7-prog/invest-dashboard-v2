@@ -8,7 +8,7 @@
 const KEY = '請改成你自己的密碼';
 
 // 程式碼版本（App 設定頁會顯示，用來確認部署的是不是最新版；這行不用改）
-const SCRIPT_VERSION = 42;
+const SCRIPT_VERSION = 43;
 
 // 要讀的工作表與範圍（試算表版面有大改時，才需要調整這裡）
 const RANGES = {
@@ -2472,11 +2472,6 @@ const ETF_ACTIONS = {
     const i = dates.lastIndexOf(date), row = i >= 0 ? i + 2 : last + 1;
     s.getRange(row, 1, 1, 5).setNumberFormat('@').setValues([[date, String(p.push || '').slice(0, 120), String(p.lights || '').slice(0, 60), data, String(p.at || '')]]);
     return `已寫入 ${date} 盤前分析`;
-  },
-  notify(p) {   // Mac mini 其他小工具的推播（例：每週一三五查中華電信尾號 0409 空號，cht-number-watch/check.py）
-    const title = String(p.title || '').slice(0, 60), body = String(p.body || '').slice(0, 300);
-    if (!title) throw new Error('沒有標題');
-    return etfPushAll({ title, body, url: './', tag: String(p.tag || 'notify').slice(0, 40) });
   },
   unsub(p) { etfSetSubs(etfSubs().filter(s => s.endpoint !== p.endpoint)); return '已關閉這台裝置的通知'; },
   run() { const adv = etfCompute(); if (adv.trading) etfSave(adv); return adv.trading ? '已重新分析' : '今天休市，沒有新的建議'; },
