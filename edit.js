@@ -332,58 +332,86 @@ function formTwPrice(code) {
 /* ---------- 2d. 認股（未上市櫃）：認購、賣出、自己填現價（44 版） ---------- */
 function formSub(code) {
   if (scriptVersion() < 44) { toast('認股要先把 Apps Script 更新到第 44 版'); return; }
-  const e = ed(), x = code && ((e.tw && e.tw.prices) || []).find(q => q.code === code && q.sub);
-  const h = x && e.tw.holdings.find(q => q.code === code);
-  if (x && h) {
-    const lots = h.qty / 1000;
-    openSheet({
-      title: `${esc(x.name)}・認股`, ok: '記錄賣出',
-      body: `<p class="hint" style="margin-top:0">持有 ${fmtN(lots, 3)} 張（${fmtN(h.qty, 0)} 股）・成本每股 ${fmtN(h.avg, 2)}・目前每股 ${fmtN(x.price, 2)}（自己填的）</p>` +
-        `<div class="grp">更新目前價格<em>未上市櫃沒有即時價格，有新的成交或估價就改這裡</em></div>` +
-        fNum('now', '目前每股價格', x.price) +
-        `<div class="grp">賣出</div>` + fDate('date', '賣出日期') +
-        `<div class="row2">${fNum('price', '賣出每股價格')}${fNum('lots', '賣出張數', '', fmtN(lots, 3))}</div>` +
-        hint('subHint') + fText('note', '備註'),
-      after(f) {
-        const p = nval(f, 'price') || 0, n = nval(f, 'lots') || 0;
-        f.querySelector('#subHint').innerHTML = p && n ? `賣得 NT$${fmtN(p * n * 1000, 0)}，進台股閒置現金` +
-          (h.avg ? `・損益 <b class="${p >= h.avg ? 'up' : 'down'}">${p >= h.avg ? '+' : '−'}NT$${fmtN(Math.abs(p - h.avg) * n * 1000, 0)}</b>` : '') +
-          (n * 1000 > h.qty ? '<br><b>張數比持有的多</b>' : '') : '';
-      },
-      submit(f) {
-        const p = req(nval(f, 'price'), '賣出每股價格'), n = req(nval(f, 'lots'), '賣出張數');
-        if (!(p > 0) || !(n > 0)) throw new Error('價格和張數要大於 0');
-        if (Math.round(n * 1000) > h.qty) throw new Error(`只有 ${fmtN(lots, 3)} 張`);
-        return ['stockSub', { op: 'sell', code, date: slash(val(f, 'date')), price: p, lots: n, note: val(f, 'note') }];
-      },
-      extra: [{ label: '只更新目前價格', cls: 'soft', run: f => ['price', { code, price: req(nval(f, 'now'), '目前每股價格') }] }]
-    });
-    return;
-  }
+  // 認股一律用「單張」的台幣價值來填（1 張＝1000 股），送到後端時再換成每股
+  const e = ed(), cash = (e.tw && e.tw.cash) || 0;
+  const subs = ((e.tw && e.tw.prices) || []).filter(q => q.sub).map(q => {
+    const h = e.tw.holdings.find(x => x.code === q.code) || { qty: 0, avg: 0 };
+    return { code: q.code, name: q.name, lots: h.qty / 1000, lotCost: h.avg * 1000, lotNow: q.price * 1000 };
+  }).filter(x => x.lots > 0);
+  const pick = subs.find(x => x.code === code);
+  const op0 = pick ? 'sell' : 'buy', nt = v => 'NT$' + fmtN(v, 0);
   openSheet({
-    title: '新增認股',
-    body: '<p class="hint" style="margin-top:0">未上市櫃的認股：沒有即時價格，現價自己填，會算進台股和總資產。</p>' +
-      `<div class="row2">${fText('name', '公司名稱', '', '例如 某某科技')}${fText('code', '代號（選填）', '', '沒有就空白')}</div>` +
-      fDate('date', '認購日期') +
-      `<div class="row2">${fNum('amount', '認購金額（台幣）')}${fNum('lots', '張數', '', '1 張＝1000 股')}</div>` +
-      fNum('price', '目前每股價格', '', '空白＝認購價', '之後可以點這檔隨時更新') +
-      fSelect('source', '錢從哪裡來', [['cash', '台股閒置現金（總投入成本不變）'], ['new', '新的錢（記進總投入成本）']], 'cash') +
+    title: pick ? `${esc(pick.name)}・認股` : '認股',
+    body: (subs.length ? fSeg('op', [['buy', '新增認購'], ['sell', '賣出']], op0) : `<input type="hidden" name="op" value="buy">`) +
+      fDate('date', '日期') +
+      `<div id="sbBuy">
+        <div class="row2">${fText('name', '公司名稱', '', '例如 某某科技')}${fText('code', '代號（選填）', '', '沒有就空白')}</div>
+        <div class="row2">${fNum('lotBuy', '單張認購價（台幣）', '', '一張多少錢')}${fNum('lotsBuy', '認購張數')}</div>
+        ${fNum('lotNowBuy', '目前單張價值（台幣）', '', '空白＝認購價', '之後可以隨時更新')}
+        ${fSelect('source', '錢從哪裡來', [['cash', '台股閒置現金（總投入成本不變）'], ['new', '新的錢（記進總投入成本）']], 'cash')}
+      </div>
+      <div id="sbSell">
+        ${subs.length ? fSelect('which', '哪一筆認股', subs.map(x => [x.code, `${x.name}（${fmtN(x.lots, 3)} 張）`]), pick ? pick.code : subs[0].code) : ''}
+        <div class="row2">${fNum('lotSell', '單張賣出價（台幣）')}${fNum('lotsSell', '賣出張數')}</div>
+        ${fNum('lotNow', '目前單張價值（台幣）', pick ? pick.lotNow : '', '', '只想更新價值：改這格，按下面「只更新單張價值」')}
+      </div>` +
       hint('subHint') + fText('note', '備註', '', '例如 員工認股'),
     after(f) {
-      const a = nval(f, 'amount') || 0, n = nval(f, 'lots') || 0, cash = (e.tw && e.tw.cash) || 0;
-      let t = a && n ? `每股認購價 ${fmtN(a / n / 1000, 2)}・${fmtN(n * 1000, 0)} 股` : '';
-      if (a && val(f, 'source') === 'cash') t += `<br>台股閒置現金 NT$${fmtN(cash, 0)} → <b>NT$${fmtN(cash - a, 0)}</b>${a > cash ? '（不夠，會變負數）' : ''}`;
-      if (a && val(f, 'source') === 'new') t += `<br>總投入成本加 NT$${fmtN(a, 0)}`;
+      const op = val(f, 'op'), sell = op === 'sell';
+      f.querySelector('#sbBuy').style.display = sell ? 'none' : '';
+      f.querySelector('#sbSell').style.display = sell ? '' : 'none';
+      const ex = f.querySelector('[data-extra="0"]');
+      if (ex) ex.style.display = sell ? '' : 'none';
+      f.querySelector('button[type="submit"]').textContent = sell ? '記錄賣出' : '記錄認購';
+      let t = '';
+      if (sell) {
+        const x = subs.find(s => s.code === val(f, 'which'));
+        if (!x) return;
+        // 換了哪一筆：目前單張價值跟著換
+        const nowIn = f.querySelector('[name="lotNow"]');
+        if (nowIn.dataset.for !== x.code) { nowIn.value = Math.round(x.lotNow); nowIn.dataset.for = x.code; }
+        const p = nval(f, 'lotSell') || 0, n = nval(f, 'lotsSell') || 0;
+        t = `持有 ${fmtN(x.lots, 3)} 張・成本每張 ${nt(x.lotCost)}・目前每張 ${nt(x.lotNow)}`;
+        if (p && n) {
+          const pl = (p - x.lotCost) * n;
+          t += `<br>賣得 ${nt(p * n)}，進台股閒置現金・損益 <b class="${pl >= 0 ? 'up' : 'down'}">${pl >= 0 ? '+' : '−'}${nt(Math.abs(pl))}</b>`;
+          if (n > x.lots + 1e-9) t += '<br><b>張數比持有的多</b>';
+        }
+      } else {
+        const p = nval(f, 'lotBuy') || 0, n = nval(f, 'lotsBuy') || 0;
+        if (p && n) {
+          t = `認購金額 <b>${nt(p * n)}</b>（每股 ${fmtN(p / 1000, 2)}）`;
+          if (val(f, 'source') === 'cash') t += `<br>台股閒置現金 ${nt(cash)} → <b>${nt(cash - p * n)}</b>${p * n > cash ? '（不夠，會變負數）' : ''}`;
+          else t += `<br>總投入成本加 ${nt(p * n)}`;
+        }
+      }
       f.querySelector('#subHint').innerHTML = t;
     },
     submit(f) {
+      const note = val(f, 'note'), date = slash(val(f, 'date'));
+      if (val(f, 'op') === 'sell') {
+        const x = subs.find(s => s.code === val(f, 'which'));
+        if (!x) throw new Error('請選哪一筆認股');
+        const p = req(nval(f, 'lotSell'), '單張賣出價'), n = req(nval(f, 'lotsSell'), '賣出張數');
+        if (!(p > 0) || !(n > 0)) throw new Error('價格和張數要大於 0');
+        if (n > x.lots + 1e-9) throw new Error(`只有 ${fmtN(x.lots, 3)} 張`);
+        return ['stockSub', { op: 'sell', code: x.code, date, price: p / 1000, lots: n, note }];
+      }
       const name = val(f, 'name').trim();
       if (!name) throw new Error('請填公司名稱');
-      const a = req(nval(f, 'amount'), '認購金額'), n = req(nval(f, 'lots'), '張數');
-      if (!(a > 0) || !(n > 0)) throw new Error('金額和張數要大於 0');
-      return ['stockSub', { op: 'buy', name, code: val(f, 'code').trim(), date: slash(val(f, 'date')), amount: a, lots: n,
-        price: nval(f, 'price') || '', source: val(f, 'source'), note: val(f, 'note') }];
-    }
+      const p = req(nval(f, 'lotBuy'), '單張認購價'), n = req(nval(f, 'lotsBuy'), '認購張數');
+      if (!(p > 0) || !(n > 0)) throw new Error('價格和張數要大於 0');
+      const now = nval(f, 'lotNowBuy');
+      return ['stockSub', { op: 'buy', name, code: val(f, 'code').trim(), date, amount: Math.round(p * n), lots: n,
+        price: now > 0 ? now / 1000 : '', source: val(f, 'source'), note }];
+    },
+    extra: subs.length ? [{ label: '只更新單張價值', cls: 'soft', run: f => {
+      const x = subs.find(s => s.code === val(f, 'which'));
+      if (!x) throw new Error('請選哪一筆認股');
+      const v = req(nval(f, 'lotNow'), '目前單張價值');
+      if (!(v > 0)) throw new Error('單張價值要大於 0');
+      return ['price', { code: x.code, price: v / 1000 }];
+    } }] : []
   });
 }
 

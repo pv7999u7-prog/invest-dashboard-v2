@@ -4,7 +4,7 @@
 
 const LS = { cfg: 'inv2-cfg-v1', cache: 'inv2-cache-v1', hide: 'inv2-hide-v1' };   // 舊版 App 在同一個網域，key 要不同
 const AUTO_REFRESH_MIN = 5;   // App 從背景回到前景時，超過幾分鐘沒更新就重抓
-const APP_VERSION = '3.16.0';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
+const APP_VERSION = '3.16.1';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
 const LATEST_SCRIPT = 44;   // 最新 Code.gs 的 SCRIPT_VERSION
 // 目前部署的 Code.gs 是第幾版：舊版沒有版本號，用回傳的內容推斷
 const scriptVersion = () => { const r = state.raw; if (!r) return null; if (r._scriptVersion) return r._scriptVersion; return r.bb ? 3 : r._sheetUrl ? 2 : 1; };
@@ -1173,7 +1173,7 @@ function pageTw(d) {
   if (!w || !all) return '<div class="empty">找不到台股的資料</div>';
   const t = all.total;
   if (!all.groups.some(g => g.name === twGroup)) twGroup = 'all';
-  let h = `${head('台股', [['⇄ 轉出', 'transfer', 'tw'], ['＋ 認股', 'sub'], ['＋ 買賣', 'trade', 'tw']])}
+  let h = `${head('台股', [['⇄ 轉出', 'transfer', 'tw'], ['認股', 'sub'], ['＋ 買賣', 'trade', 'tw']])}
   <div class="card hero">
     <div class="lbl">台股總值（含定期定額與小孩）</div>
     <div class="big">${ntd(t.value)}</div>
