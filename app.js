@@ -4,8 +4,8 @@
 
 const LS = { cfg: 'inv2-cfg-v1', cache: 'inv2-cache-v1', hide: 'inv2-hide-v1' };   // 舊版 App 在同一個網域，key 要不同
 const AUTO_REFRESH_MIN = 5;   // App 從背景回到前景時，超過幾分鐘沒更新就重抓
-const APP_VERSION = '3.15.0';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
-const LATEST_SCRIPT = 43;   // 最新 Code.gs 的 SCRIPT_VERSION
+const APP_VERSION = '3.16.0';   // 顯示在設定頁，用來確認 iPhone 上是不是新版
+const LATEST_SCRIPT = 44;   // 最新 Code.gs 的 SCRIPT_VERSION
 // 目前部署的 Code.gs 是第幾版：舊版沒有版本號，用回傳的內容推斷
 const scriptVersion = () => { const r = state.raw; if (!r) return null; if (r._scriptVersion) return r._scriptVersion; return r.bb ? 3 : r._sheetUrl ? 2 : 1; };
 
@@ -1173,7 +1173,7 @@ function pageTw(d) {
   if (!w || !all) return '<div class="empty">找不到台股的資料</div>';
   const t = all.total;
   if (!all.groups.some(g => g.name === twGroup)) twGroup = 'all';
-  let h = `${head('台股', [['⇄ 轉出', 'transfer', 'tw'], ['＋ 買賣', 'trade', 'tw']])}
+  let h = `${head('台股', [['⇄ 轉出', 'transfer', 'tw'], ['＋ 認股', 'sub'], ['＋ 買賣', 'trade', 'tw']])}
   <div class="card hero">
     <div class="lbl">台股總值（含定期定額與小孩）</div>
     <div class="big">${ntd(t.value)}</div>
@@ -1187,10 +1187,14 @@ function pageTw(d) {
   // 我的台股持股：點一下可以手動填現價（上櫃等抓不到價格的）
   const prices = (ed() && ed().tw && ed().tw.prices) || [];
   const priceOf = x => (x.group === '我的' ? prices.find(q => q.code === str(x.code).toUpperCase()) : null);
-  all.items.forEach(x => { const p = priceOf(x); x.manual = !!(p && p.manual); });
+  all.items.forEach(x => {
+    const p = priceOf(x); x.manual = !!(p && p.manual);
+    // 未上市櫃認股：名稱後面標「認股」，點一下可以更新現價或賣出
+    if (p && p.sub) { x.sub = true; if (!/認股/.test(x.label)) x.label += '・認股'; }
+  });
   // 持股比重放在個股報酬率和持股明細中間；同一檔（例如我的 0050 和小孩的 0050）用代號合併計算
   h += holdingsSection('c-tw', all, twGroup, 'twSeg', ntd, v => (v == null ? '—' : dec(v, 1)),
-    x => (priceOf(x) ? ['twPrice', priceOf(x).code] : null), weightCard('c-tw-w', all.items.filter(x => twGroup === 'all' || x.group === twGroup), ntd, d.total && d.total.value));
+    x => (priceOf(x) ? [priceOf(x).sub ? 'sub' : 'twPrice', priceOf(x).code] : null), weightCard('c-tw-w', all.items.filter(x => twGroup === 'all' || x.group === twGroup), ntd, d.total && d.total.value));
   if (prices.length) h += '<p class="hint" style="margin:-4px 4px 12px">點自己的持股可以手動填現價（上櫃等抓不到價格的股票）</p>';
   h += txList(w.tx.filter(x => x.buy || x.sell).slice(-12).reverse().map(x => ({
     arg: 'tw:' + x.row, date: x.date, title: x.buy || x.sell ? `${x.buy ? '買進' : '賣出'} ${x.name}` : x.flow ? (x.flow < 0 ? '入金' : '出金') : x.name,

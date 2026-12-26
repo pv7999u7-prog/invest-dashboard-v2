@@ -8,7 +8,7 @@
 const KEY = '請改成你自己的密碼';
 
 // 程式碼版本（App 設定頁會顯示，用來確認部署的是不是最新版；這行不用改）
-const SCRIPT_VERSION = 43;
+const SCRIPT_VERSION = 44;
 
 // 要讀的工作表與範圍（試算表版面有大改時，才需要調整這裡）
 const RANGES = {
@@ -333,6 +333,52 @@ const ACTIONS = {
     addTo(sh(CRYPTO).getRange(c.row, 3), sign * usdt);
     cryptoLog(date, label, 'USDT', CRYPTO_CASH[1], '', '', sign * usdt, note);
     return `已記錄加密貨幣${sign > 0 ? '轉入' : '轉出'} ${usdt} USDT`;
+  },
+
+  // 認股（44 版）：未上市櫃，沒有即時價格，現價自己填（Price 分頁 C 欄放數字、D 欄標「認股」）。
+  // op 'buy'：name、code（可空白，空白就用名稱當代號）、amount 認購總金額、lots 張數（1 張＝1000 股）、
+  //           price 目前每股價格（空白＝認購價）、source 'cash'（台股閒置現金付）或 'new'（新的錢，記進總投入成本）
+  // op 'sell'：code、price 每股賣價、lots 張數；賣得的錢進台股閒置現金
+  stockSub(p) {
+    const date = toDate(p.date), s = sh('台股'), note = String(p.note || '').trim();
+    const lots = need(p.lots, '張數'), qty = Math.round(lots * 1000);
+    if (qty <= 0) throw new Error('張數要大於 0');
+    if (p.op === 'sell') {
+      const prices = twPrices(s, holdings(s)), code = normCode(p.code || '');
+      const h = holdings(s).find(x => x.code === code), px = prices.find(x => x.code === code);
+      if (!h || !px || !px.sub) throw new Error('找不到這筆認股');
+      if (qty > h.qty) throw new Error(`${h.name} 只有 ${h.qty / 1000} 張，不能賣 ${lots} 張`);
+      const price = need(p.price, '賣出價格');
+      if (price <= 0) throw new Error('賣出價格要大於 0');
+      const last = lastRowOf(s, 'A', '日期');
+      appendRow(s, last, 1, 10, { 1: date, 2: h.name, 3: '', 4: h.code, 5: price, 6: '', 7: qty, 8: '', 9: r => `=G${r}*E${r}`, 10: note || '認股賣出' });
+      addTo(s.getRange('C3'), round2(price * qty));
+      return `已記錄認股賣出 ${h.name} ${lots} 張`;
+    }
+    const name = String(p.name || '').trim();
+    if (!name) throw new Error('請填公司名稱');
+    const code = normCode(p.code || '') || name, amount = need(p.amount, '認購金額');
+    if (amount <= 0) throw new Error('認購金額要大於 0');
+    const cost = amount / qty, now = num(p.price) > 0 ? num(p.price) : cost;
+    let h = holdings(s).find(x => x.code === code);
+    if (h) {
+      const px = twPrices(s, [h])[0];
+      if (!px || !px.sub) throw new Error(`代號 ${code} 已經是一般台股持股，請換一個代號`);
+      if (num(p.price) > 0) put(twPriceCell(s, h), now);
+    } else h = addTwHolding({ code, name }, cost, now, true);
+    setAvg(s.getRange(h.row, 15), h.avg, h.qty, cost, qty);
+    const n = note || '認股';
+    if (p.source === 'new') {
+      // 新的錢：總投入成本加上、台股先存入再扣掉，台股閒置現金不變
+      appendTotalOverall(date, -amount, n);
+      const l0 = lastRowOf(s, 'A', '日期');
+      appendRow(s, l0, 1, 10, { 1: date, 2: '', 3: -amount, 4: '', 5: '', 6: '', 7: '', 8: '', 9: '', 10: n });
+      addTo(s.getRange('C3'), amount);
+    }
+    const last = lastRowOf(s, 'A', '日期');
+    appendRow(s, last, 1, 10, { 1: date, 2: name, 3: '', 4: code, 5: round2(cost * 10000) / 10000, 6: qty, 7: '', 8: -amount, 9: '', 10: n });
+    addTo(s.getRange('C3'), -amount);
+    return `已記錄認股 ${name} ${lots} 張，${fmt(amount)} 元`;
   },
 
   // 帳戶間轉帳（40 版）：錢從一個投資帳戶搬到另一個，總投入成本（Total Overall）不變。
@@ -784,17 +830,21 @@ function twPrices(s, hs) {
   if (!hs.length) return [];
   const r0 = hs[0].row, own = s.getRange(r0, 14, hs[hs.length - 1].row - r0 + 1, 1), ownF = own.getFormulas(), ownV = own.getValues();
   const pr = sh('Price').getRange('C1:C400'), pF = pr.getFormulas(), pV = pr.getValues();
+  const pD = sh('Price').getRange('D1:D400').getValues();   // D 欄寫「認股」＝未上市櫃認股（45 版起）
   return hs.map(h => {
     const i = h.row - r0, m = String(ownF[i][0]).match(/^=\s*Price!\$?C\$?(\d+)\s*$/i), k = m ? Number(m[1]) - 1 : -1;
     if (m && k >= pV.length) { const c = twPriceCell(s, h); return { code: h.code, name: h.name, price: num(c.getValue()), manual: !c.getFormula() }; }
-    return { code: h.code, name: h.name, price: num(m ? pV[k][0] : ownV[i][0]), manual: !(m ? pF[k][0] : ownF[i][0]) };
+    const sub = k >= 0 && String(pD[k][0]).trim() === SUB_TAG;
+    return { code: h.code, name: h.name, price: num(m ? pV[k][0] : ownV[i][0]), manual: !(m ? pF[k][0] : ownF[i][0]), sub };
   });
 }
 
 // manual：手動現價（上櫃等抓不到的），有填就寫數字，不放公式
-function addTwHolding(st, price, manual) {
+const SUB_TAG = '認股';
+function addTwHolding(st, price, manual, sub) {
   const p = sh('Price'), pr = firstEmpty(p, 'A', 2);
   putVs(fmtCell(p.getRange(pr, 1, 1, 2), '@'), [[st.code, st.name]]);
+  if (sub) put(p.getRange(pr, 4), SUB_TAG);
   if (manual > 0) put(p.getRange(pr, 3), manual);
   else putF(p.getRange(pr, 3), twPriceFormula(pr));
   const s = sh('台股'), list = holdings(s), last = list[list.length - 1].row;

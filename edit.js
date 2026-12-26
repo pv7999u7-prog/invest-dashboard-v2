@@ -329,6 +329,64 @@ function formTwPrice(code) {
   });
 }
 
+/* ---------- 2d. 認股（未上市櫃）：認購、賣出、自己填現價（44 版） ---------- */
+function formSub(code) {
+  if (scriptVersion() < 44) { toast('認股要先把 Apps Script 更新到第 44 版'); return; }
+  const e = ed(), x = code && ((e.tw && e.tw.prices) || []).find(q => q.code === code && q.sub);
+  const h = x && e.tw.holdings.find(q => q.code === code);
+  if (x && h) {
+    const lots = h.qty / 1000;
+    openSheet({
+      title: `${esc(x.name)}・認股`, ok: '記錄賣出',
+      body: `<p class="hint" style="margin-top:0">持有 ${fmtN(lots, 3)} 張（${fmtN(h.qty, 0)} 股）・成本每股 ${fmtN(h.avg, 2)}・目前每股 ${fmtN(x.price, 2)}（自己填的）</p>` +
+        `<div class="grp">更新目前價格<em>未上市櫃沒有即時價格，有新的成交或估價就改這裡</em></div>` +
+        fNum('now', '目前每股價格', x.price) +
+        `<div class="grp">賣出</div>` + fDate('date', '賣出日期') +
+        `<div class="row2">${fNum('price', '賣出每股價格')}${fNum('lots', '賣出張數', '', fmtN(lots, 3))}</div>` +
+        hint('subHint') + fText('note', '備註'),
+      after(f) {
+        const p = nval(f, 'price') || 0, n = nval(f, 'lots') || 0;
+        f.querySelector('#subHint').innerHTML = p && n ? `賣得 NT$${fmtN(p * n * 1000, 0)}，進台股閒置現金` +
+          (h.avg ? `・損益 <b class="${p >= h.avg ? 'up' : 'down'}">${p >= h.avg ? '+' : '−'}NT$${fmtN(Math.abs(p - h.avg) * n * 1000, 0)}</b>` : '') +
+          (n * 1000 > h.qty ? '<br><b>張數比持有的多</b>' : '') : '';
+      },
+      submit(f) {
+        const p = req(nval(f, 'price'), '賣出每股價格'), n = req(nval(f, 'lots'), '賣出張數');
+        if (!(p > 0) || !(n > 0)) throw new Error('價格和張數要大於 0');
+        if (Math.round(n * 1000) > h.qty) throw new Error(`只有 ${fmtN(lots, 3)} 張`);
+        return ['stockSub', { op: 'sell', code, date: slash(val(f, 'date')), price: p, lots: n, note: val(f, 'note') }];
+      },
+      extra: [{ label: '只更新目前價格', cls: 'soft', run: f => ['price', { code, price: req(nval(f, 'now'), '目前每股價格') }] }]
+    });
+    return;
+  }
+  openSheet({
+    title: '新增認股',
+    body: '<p class="hint" style="margin-top:0">未上市櫃的認股：沒有即時價格，現價自己填，會算進台股和總資產。</p>' +
+      `<div class="row2">${fText('name', '公司名稱', '', '例如 某某科技')}${fText('code', '代號（選填）', '', '沒有就空白')}</div>` +
+      fDate('date', '認購日期') +
+      `<div class="row2">${fNum('amount', '認購金額（台幣）')}${fNum('lots', '張數', '', '1 張＝1000 股')}</div>` +
+      fNum('price', '目前每股價格', '', '空白＝認購價', '之後可以點這檔隨時更新') +
+      fSelect('source', '錢從哪裡來', [['cash', '台股閒置現金（總投入成本不變）'], ['new', '新的錢（記進總投入成本）']], 'cash') +
+      hint('subHint') + fText('note', '備註', '', '例如 員工認股'),
+    after(f) {
+      const a = nval(f, 'amount') || 0, n = nval(f, 'lots') || 0, cash = (e.tw && e.tw.cash) || 0;
+      let t = a && n ? `每股認購價 ${fmtN(a / n / 1000, 2)}・${fmtN(n * 1000, 0)} 股` : '';
+      if (a && val(f, 'source') === 'cash') t += `<br>台股閒置現金 NT$${fmtN(cash, 0)} → <b>NT$${fmtN(cash - a, 0)}</b>${a > cash ? '（不夠，會變負數）' : ''}`;
+      if (a && val(f, 'source') === 'new') t += `<br>總投入成本加 NT$${fmtN(a, 0)}`;
+      f.querySelector('#subHint').innerHTML = t;
+    },
+    submit(f) {
+      const name = val(f, 'name').trim();
+      if (!name) throw new Error('請填公司名稱');
+      const a = req(nval(f, 'amount'), '認購金額'), n = req(nval(f, 'lots'), '張數');
+      if (!(a > 0) || !(n > 0)) throw new Error('金額和張數要大於 0');
+      return ['stockSub', { op: 'buy', name, code: val(f, 'code').trim(), date: slash(val(f, 'date')), amount: a, lots: n,
+        price: nval(f, 'price') || '', source: val(f, 'source'), note: val(f, 'note') }];
+    }
+  });
+}
+
 /* ---------- 3. 定期定額 ---------- */
 function formDca() {
   const e = ed(), items = e.dca.filter(i => i.monthly || i.shares);
@@ -699,7 +757,7 @@ function formRetire(rowNo) {
 }
 
 /* ---------- 綁定 ---------- */
-const FORMS = { cost: formCost, transfer: formTransfer, trade: formTrade, twPrice: formTwPrice, cryptoFlow: formCryptoFlow, dca: formDca, plan: formPlan, expense: formExpense, loan: formLoan, house: formHouse, milestone: formMilestone, career: formCareer, careerEvent: formCareerEvent, ledger: formLedger, cash: formCash, retire: formRetire };
+const FORMS = { cost: formCost, transfer: formTransfer, sub: formSub, trade: formTrade, twPrice: formTwPrice, cryptoFlow: formCryptoFlow, dca: formDca, plan: formPlan, expense: formExpense, loan: formLoan, house: formHouse, milestone: formMilestone, career: formCareer, careerEvent: formCareerEvent, ledger: formLedger, cash: formCash, retire: formRetire };
 
 function bindEdit() {
   // ＋ 開頭的按鈕是「新增」：加號換成金色
