@@ -3,7 +3,7 @@
 // 設計：先看大標題、三個市場燈號、圖表；想看細節再點。數字全部是程式算的，文字是 AI 寫的短句。
 'use strict';
 
-const dailyS = { view: null, hold: null, sec: null, open: {} };
+const dailyS = { view: null, hold: null, sec: null, open: {}, unread: [], rdate: '' };
 
 const dNum = (v, d = 1) => (v == null || isNaN(v) ? '—' : Number(v).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }));
 const dPct = v => (v == null ? '—' : (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + '%');
@@ -18,6 +18,45 @@ function dailyParse(r) {
 }
 const dailyList = () => { const E = state.raw && state.raw._etf; return ((E && E.daily) || []).filter(r => dailyParse(r)); };
 const twToday = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+
+/* ---------- 未讀：最新一份報告的每個區塊，點過才算讀過（記在這台裝置） ---------- */
+const DREAD = 'invest-daily-read';
+function dSecIds(v) {
+  return ['idx', 'hold', 'sec', 'inst', v.news && v.news.length ? 'news' : '', v.earn && v.earn.length ? 'earn' : '', 'crypto',
+    v.pod && v.pod.length ? 'pod' : '', v.events && v.events.length ? 'events' : '', v.long && v.long.length ? 'long' : '',
+    (v.diverge && v.diverge.length) || v.checks ? 'chk' : ''].filter(Boolean);
+}
+function dReadSave(st) { try { localStorage.setItem(DREAD, JSON.stringify(st)); } catch (e) {} }
+// r：一份報告。回傳還沒點過的區塊 id；第一次用（還沒有紀錄）就把目前這份當成讀過，之後的新報告才標未讀
+function dUnreadIds(r) {
+  const v = r && dailyParse(r);
+  if (!v) return [];
+  const ids = dSecIds(v);
+  let raw = null;
+  try { raw = localStorage.getItem(DREAD); } catch (e) {}
+  if (raw == null) { dReadSave({ date: r.date, read: ids }); return []; }
+  let st = {};
+  try { st = JSON.parse(raw) || {}; } catch (e) {}
+  const read = st.date === r.date ? (st.read || []) : [];
+  return ids.filter(id => read.indexOf(id) < 0);
+}
+function dMarkRead(date, id) {
+  let st = {};
+  try { st = JSON.parse(localStorage.getItem(DREAD) || '{}') || {}; } catch (e) {}
+  if (st.date !== date) st = { date, read: [] };
+  if (st.read.indexOf(id) < 0) st.read.push(id);
+  dReadSave(st);
+  dAppBadge();
+}
+// 主畫面 App 圖示上的數字：最新報告還有幾個區塊沒讀（推播來的時候 sw.js 會先標 1）
+function dAppBadge() {
+  const list = dailyList(), n = list.length ? dUnreadIds(list[list.length - 1]).length : 0;
+  try {
+    if (n && navigator.setAppBadge) navigator.setAppBadge(n).catch(() => {});
+    else if (!n && navigator.clearAppBadge) navigator.clearAppBadge().catch(() => {});
+  } catch (e) {}
+  return n;
+}
 
 /* ---------- 圖表（純 HTML，不用套件） ---------- */
 // 正負橫條：名稱｜以 0 為中心的長條｜數值。點一列看說明（tip）
@@ -35,7 +74,7 @@ function dBars(rows, unit, fmt) {
 
 function dSection(id, title, preview, body, open) {
   const o = dailyS.open[id] != null ? dailyS.open[id] : !!open;
-  return `<details class="fold dsec" data-dsec="${id}"${o ? ' open' : ''}><summary><div class="dst"><b>${title}</b>${preview ? `<span>${preview}</span>` : ''}</div><span class="chev">›</span></summary><div class="dsb">${body}</div></details>`;
+  return `<details class="fold dsec" data-dsec="${id}"${o ? ' open' : ''}><summary><div class="dst"><b>${title}${dailyS.unread.indexOf(id) >= 0 ? '<i class="dunread">未讀</i>' : ''}</b>${preview ? `<span>${preview}</span>` : ''}</div><span class="chev">›</span></summary><div class="dsb">${body}</div></details>`;
 }
 const dItems = list => (list || []).map(x => `<div class="ditem"><b>${esc(x.t)}</b>${x.d ? `<p>${esc(x.d)}</p>` : ''}${x.src ? `<small>${esc(x.src)}</small>` : ''}</div>`).join('');
 const dList = list => (list || []).length ? `<ul class="ben rl">${list.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : '';
@@ -121,6 +160,7 @@ function dailyCard(compact) {
   const latest = list[list.length - 1];
   const r = (!compact && dailyS.view && list.find(x => x.date === dailyS.view)) || latest, v = dailyParse(r);
   const old = r === latest && v.date !== twToday();
+  dailyS.unread = !compact && r === latest ? dUnreadIds(r) : []; dailyS.rdate = r.date;
   let h = `<div class="card daily">${dailyHero(v, r, old)}`;
   if (compact) return h + '</div>';
   h += dSection('idx', '📈 大盤與資產', '前一交易日漲跌', dBars(v.idx.map(x => ({ n: x.n, v: x.chg, l: x.l }))) +
@@ -152,4 +192,11 @@ function bindDaily() {
   document.querySelectorAll('[data-dhold]').forEach(el => el.addEventListener('click', () => { dailyS.hold = dailyS.hold === el.dataset.dhold ? null : el.dataset.dhold; render(); }));
   document.querySelectorAll('[data-dsecn]').forEach(el => el.addEventListener('click', () => { dailyS.sec = dailyS.sec === el.dataset.dsecn ? null : el.dataset.dsecn; render(); }));
   document.querySelectorAll('details.dsec').forEach(el => el.addEventListener('toggle', () => { dailyS.open[el.dataset.dsec] = el.open; }));
+  // 點一下區塊（標題或內容都可以）才算讀過，未讀標籤拿掉
+  document.querySelectorAll('details.dsec').forEach(el => el.addEventListener('click', () => {
+    const u = el.querySelector('.dunread');
+    if (!u) return;
+    u.remove(); dailyS.unread = dailyS.unread.filter(x => x !== el.dataset.dsec); dMarkRead(dailyS.rdate, el.dataset.dsec);
+  }));
+  dAppBadge();
 }
